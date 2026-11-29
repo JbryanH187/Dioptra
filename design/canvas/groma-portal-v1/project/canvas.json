@@ -1,0 +1,224 @@
+{
+  "v": 1,
+  "title": "GROMA v1 «Porcelana & Cristal» · Lienzo UX del Portal de Arquitectura",
+  "launch": {
+    "view": "canvas",
+    "page": "v1"
+  },
+  "pages": [
+    {
+      "id": "v1",
+      "name": "v1 · Estructura, Vistas Canónicas y Emblema 2.5D"
+    }
+  ],
+  "boards": {
+    "01-Fundamentos-Tipografia.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 900,
+      "title": "0.1 · Tipografía y Firewall de Identidad",
+      "page": "v1",
+      "is_interactive": false
+    },
+    "02-Fundamentos-Color-WCAG.dc.html": {
+      "x": 1360,
+      "y": 0,
+      "w": 1280,
+      "h": 900,
+      "title": "0.2 · Paletas Porcelana / Carbón y WCAG",
+      "page": "v1",
+      "is_interactive": false
+    },
+    "03-Fundamentos-Emblema-LOD.dc.html": {
+      "x": 2720,
+      "y": 0,
+      "w": 1280,
+      "h": 900,
+      "title": "0.3 · Emblema Groma-Ghirahim 2.5D (3 LODs)",
+      "page": "v1",
+      "is_interactive": true
+    },
+    "04-Catalogo-Sistemas.dc.html": {
+      "x": 0,
+      "y": 1320,
+      "w": 1440,
+      "h": 900,
+      "title": "1 · Catálogo de Sistemas (Porcelana)",
+      "page": "v1",
+      "is_interactive": true,
+      "radius": 16
+    },
+    "05-Mapa-Dependencias.dc.html": {
+      "x": 1520,
+      "y": 1320,
+      "w": 1440,
+      "h": 900,
+      "title": "2 · Mapa Ortogonal de Dependencias 90°",
+      "page": "v1",
+      "is_interactive": true,
+      "radius": 16
+    },
+    "06-Vista-Sistema.dc.html": {
+      "x": 3040,
+      "y": 1320,
+      "w": 1440,
+      "h": 900,
+      "title": "3 · Vista de Sistema (7 Pestañas)",
+      "page": "v1",
+      "is_interactive": true,
+      "radius": 16
+    },
+    "07-Visor-Artefacto.dc.html": {
+      "x": 4560,
+      "y": 1320,
+      "w": 1440,
+      "h": 900,
+      "title": "4 · Visor Full-Width + Inspector 304px",
+      "page": "v1",
+      "is_interactive": true,
+      "radius": 16
+    },
+    "08-Modo-Oscuro-Violeta.dc.html": {
+      "x": 0,
+      "y": 2640,
+      "w": 1440,
+      "h": 900,
+      "title": "5 · Violeta Carbón + Rail 70px + Presentación (F)",
+      "page": "v1",
+      "is_interactive": true,
+      "radius": 16
+    },
+    "09-Command-Palette-y-Publicar.dc.html": {
+      "x": 1520,
+      "y": 2640,
+      "w": 1440,
+      "h": 900,
+      "title": "6 · Command Palette (Ctrl+K) y Wizard Publicar",
+      "page": "v1",
+      "is_interactive": true,
+      "radius": 16
+    },
+    "10-Modelo-Sheets-Drive-y-Print.dc.html": {
+      "x": 3040,
+      "y": 2640,
+      "w": 1440,
+      "h": 900,
+      "title": "7 · Modelo Sheets/Drive y Vista @media print",
+      "page": "v1",
+      "is_interactive": false,
+      "radius": 16
+    },
+    "11-Movil-Catalogo.dc.html": {
+      "x": 0,
+      "y": 3960,
+      "w": 390,
+      "h": 844,
+      "title": "8 · Móvil Catálogo",
+      "page": "v1",
+      "is_interactive": true,
+      "radius": 32
+    },
+    "12-Movil-Drawer-Abierto.dc.html": {
+      "x": 470,
+      "y": 3960,
+      "w": 390,
+      "h": 844,
+      "title": "9 · Móvil Drawer <1024px",
+      "page": "v1",
+      "is_interactive": true,
+      "radius": 32
+    },
+    "13-Movil-Visor-ADR.dc.html": {
+      "x": 940,
+      "y": 3960,
+      "w": 390,
+      "h": 844,
+      "title": "10 · Móvil Visor ADR",
+      "page": "v1",
+      "is_interactive": true,
+      "radius": 32
+    }
+  },
+  "order": [
+    "01-Fundamentos-Tipografia.dc.html",
+    "02-Fundamentos-Color-WCAG.dc.html",
+    "03-Fundamentos-Emblema-LOD.dc.html",
+    "04-Catalogo-Sistemas.dc.html",
+    "05-Mapa-Dependencias.dc.html",
+    "06-Vista-Sistema.dc.html",
+    "07-Visor-Artefacto.dc.html",
+    "08-Modo-Oscuro-Violeta.dc.html",
+    "09-Command-Palette-y-Publicar.dc.html",
+    "10-Modelo-Sheets-Drive-y-Print.dc.html",
+    "11-Movil-Catalogo.dc.html",
+    "12-Movil-Drawer-Abierto.dc.html",
+    "13-Movil-Visor-ADR.dc.html"
+  ],
+  "notes": {
+    "t0": {
+      "x": 0,
+      "y": -300,
+      "text": "Banda 0 · Fundamentos GROMA v1 «Porcelana & Cristal» (Tipografía · Color WCAG · Emblema 2.5D)",
+      "kind": "title1",
+      "maxW": 4000,
+      "page": "v1"
+    },
+    "n0": {
+      "x": 4080,
+      "y": 0,
+      "w": 340,
+      "text": "APROBADO BASE · Firewall de identidad: GROMA es 90° ortogonal en Porcelana Alabastro / Violeta Carbón (Marcellus + Plus Jakarta Sans + IBM Plex Mono, 0px blur). Cero mezcla con chaflanes ni tokens Reliquia de Dioptra. Fase 3 (chk-4) cubierta en tablero 0.3 con 3 LODs interactivos.",
+      "fill": "green",
+      "page": "v1"
+    },
+    "t1": {
+      "x": 0,
+      "y": 1020,
+      "text": "Banda 1 · Desktop Principal · 4 Vistas Canónicas (1440×900 · Clicables en modo Prototipo)",
+      "kind": "title1",
+      "maxW": 6000,
+      "page": "v1"
+    },
+    "n1": {
+      "x": 6080,
+      "y": 1320,
+      "w": 340,
+      "text": "VALIDAR CON PIN / CAJA · Recorre el flujo en ≤2 clics: Catálogo → Mapa 90° → Sistema (7 tabs) → Visor Full-Width (Flujo animado / API / ADR) + Inspector 304px. Usa comentarios Pin/Caja en Dioptra para ajustar densidad, columnas o acciones antes de codificar.",
+      "fill": "teal",
+      "page": "v1"
+    },
+    "t2": {
+      "x": 0,
+      "y": 2340,
+      "text": "Banda 2 · Violeta Carbón, Rail 70px, Presentación (F), Diálogos y Modelo Sheets/Drive/Print",
+      "kind": "title1",
+      "maxW": 4480,
+      "page": "v1"
+    },
+    "n2": {
+      "x": 4560,
+      "y": 2640,
+      "w": 340,
+      "text": "PENDIENTE EN APPS SCRIPT · chk-3 (google.script.url / history para ?sys=&doc=) queda diferido a la fase de despliegue remoto. Aquí validamos localmente Fase 1 (shell/diálogos), Fase 2 (4 hojas Sheets + Drive) y Fase 4 (WCAG oscuro + @media print).",
+      "fill": "orange",
+      "page": "v1"
+    },
+    "t3": {
+      "x": 0,
+      "y": 3660,
+      "text": "Banda 3 · Móvil (< 1024px) · Catálogo, Drawer y Lectura Editorial (390×844)",
+      "kind": "title1",
+      "maxW": 1330,
+      "page": "v1"
+    },
+    "n3": {
+      "x": 1410,
+      "y": 3960,
+      "w": 340,
+      "text": "PRINCIPIOS MÓVIL · Drawer 310px sobre --scrim con inert, emblema LOD glyph 18px en masthead, KPIs 2×2 y lectura ADR sin scroll horizontal.",
+      "fill": "gray",
+      "page": "v1"
+    }
+  }
+}
