@@ -110,6 +110,19 @@ func ExportReportStandaloneHTML(
 	out.WriteString(`  <meta charset="utf-8">` + "\n")
 	out.WriteString(`  <meta name="viewport" content="width=device-width, initial-scale=1">` + "\n")
 	fmt.Fprintf(&out, "  <title>%s — Dioptra Standalone</title>\n", safeTitle)
+	if favBytes, ferr := fs.ReadFile(ui.Assets, "favicon.svg"); ferr == nil {
+		favSVG := strings.TrimSpace(string(favBytes))
+		favURI := "data:image/svg+xml," + strings.NewReplacer(
+			"\r", "",
+			"\n", "",
+			"#", "%23",
+			"\"", "'",
+			"<", "%3C",
+			">", "%3E",
+			" ", "%20",
+		).Replace(favSVG)
+		fmt.Fprintf(&out, "  <link id=\"dx-favicon\" rel=\"icon\" type=\"image/svg+xml\" href=\"%s\">\n", favURI)
+	}
 	out.WriteString("  <style>\n")
 	out.WriteString(strings.ReplaceAll(cssBundle, "</style", "<\\/style"))
 	out.WriteString("\n    /* Ocultar barra lateral vacía cuando el bundle contiene un único reporte */\n")
