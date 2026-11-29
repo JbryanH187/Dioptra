@@ -16,7 +16,8 @@ AI coding agents (Claude Code, Cursor, Codex, OpenCode, Antigravity, Gentle Shel
 - **Multi-role Agent Board + Anti-hallucination Moderator:** Coordinate `dev`, `tester`, `po`, and `moderador` agents through `board_list` / `board_task` with manual user approval gates, evidence validation (`file:line`, commands, links), and live team chat logs.
 - **E2E Observer (`e2e_start` / `e2e_record` / `e2e_ingest_har` / `e2e_finish`):** Document manual end-to-end test runs directly from browser HAR files and service logs with automatic server-side PII/secret redaction.
 - **Idempotent in-place updates & cost transparency:** Republishing with the same `id`, `idempotency_key`, or `(project, title)` updates the existing report in place via SSE with a change note — never duplicates. `dioptra stats` tracks exact token/USD delta.
-- **Local-first security:** Loopback-only (`127.0.0.1`), Host allowlist, same-origin + `Sec-Fetch-Site` + `Content-Type` guards on writes/MCP (CSRF & DNS-rebinding defense), strict CSP, and isolated iframe CSP for interactive `free-canvas` blocks.
+- **Local-first security:** Loopback-only (`127.0.0.1`), Host allowlist, a local token for every write and `/mcp`, same-origin + `Sec-Fetch-Site` + `Content-Type` guards (CSRF & DNS-rebinding defense), strict CSP, and isolated iframe CSP for interactive `free-canvas` blocks. See [Security model](#security-model).
+- **Design canvases with a Gentle-style design flow:** Multi-screen UI/UX canvases with Pin/Box/Marker comments tagged by intent (Directive / Question / Change / Note), one-line resolution notes shown next to each pin, batch resolve, per-screen handoffs (`sent` → `in_progress` → `implemented`), and a side-by-side **Compare** panel against your running app on loopback.
 
 ---
 
@@ -66,7 +67,25 @@ claude mcp add dioptra -- dioptra mcp
 ```
 
 #### Streamable HTTP MCP (when running `dioptra serve` or `dioptra start`)
-Point any HTTP MCP client to `http://127.0.0.1:7474/mcp`.
+Point any HTTP MCP client to `http://127.0.0.1:7474/mcp` and send the local token in an `X-Dioptra-Token` header (see [Security model](#security-model)).
+
+---
+
+## Security model
+
+- The daemon listens on loopback only and accepts only local `Host` headers.
+- **Local token:** `dioptra serve` creates a random token at `~/.dioptra/token` (user-only permissions) before listening. Every HTTP write (`POST`/`PUT`/`PATCH`/`DELETE`) and every `/mcp` request must carry `X-Dioptra-Token: <token>` (or `Authorization: Bearer <token>`); otherwise it gets `401` with no side effects. Reads and `GET /api/health` stay open.
+- The stdio bridge (`dioptra mcp`) and the web UI send the token automatically, so command-based MCP clients need no changes. Your own HTTP clients read `~/.dioptra/token` and send it themselves:
+
+```bash
+curl -X POST http://127.0.0.1:7474/api/reports \
+  -H "Content-Type: application/json" \
+  -H "X-Dioptra-Token: $(cat ~/.dioptra/token)" \
+  -d @report.json
+```
+
+- Design-canvas assets are served without `Access-Control-Allow-Origin: *`, from a per-canvas random path (`/canvas-assets/{key}/`); a screen opened in its own tab runs sandboxed and cannot read the UI or the token.
+- After upgrading, restart the daemon so it creates the token.
 
 ---
 
@@ -100,7 +119,8 @@ Send regular GitHub Markdown to `publish_report` (or run `dioptra open report.md
 | `get_layout_contract` | Compact schema (`dioptra-synth/1.1`) for optional `blocks_override` / `free-canvas` |
 | `board_list` / `board_task` | Multi-role agent task board (`dev`, `tester`, `po`, `ux`, `moderador`) with anti-hallucination audit |
 | `workspace_audit` / `workspace_organize` | Deterministic duplicate & sub-team detection + additive, reversible workspace organization |
-| `canvas_register` / `canvas_list` / `canvas_get_feedback` / `canvas_resolve_feedback` | Opt-in local multi-screen UI/UX design canvases with visual Pin/Box/Marker annotations for agents |
+| `canvas_register` / `canvas_list` / `canvas_get_feedback` / `canvas_resolve_feedback` | Opt-in local multi-screen UI/UX design canvases with visual Pin/Box/Marker annotations for agents; feedback filters by `intent` (`directive`/`question`/`change`/`note`) and resolves in batch with `ids[]` plus a one-line note (≤500 chars) |
+| `canvas_handoff` | Per-screen handoff status (`sent` / `in_progress` / `implemented`) with a note and an optional loopback `preview_url` for the UI's side-by-side **Compare** panel |
 | `e2e_start` / `e2e_record` / `e2e_ingest_har` / `e2e_finish` | Live E2E test observation & sanitized HAR ingestion |
 
 Resource: `dioptra://contract/layout`
@@ -150,7 +170,7 @@ node --experimental-vm-modules scripts/check-ui.mjs ui/components/*.js ui/app.js
 On Windows PowerShell:
 
 ```powershell
-.\scripts\check.ps1 -Version v1.1.0
+.\scripts\check.ps1 -Version v1.4.0
 ```
 
 ---

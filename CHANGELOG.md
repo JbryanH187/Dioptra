@@ -3,6 +3,29 @@
 Formato: una sección por versión publicada (`git tag vX.Y.Z`; el binario se compila con
 `./scripts/check.ps1 -Version vX.Y.Z`). Lo más reciente arriba.
 
+## v1.4.0 — 2026-11-29
+
+### Seguridad Local con Token y Lienzo con Flujo de Diseño (Intenciones, Notas, Entregas y «Comparar»)
+- **Token local para escrituras y `/mcp`:**
+  - `dioptra serve` crea antes de escuchar un token aleatorio en `~/.dioptra/token` (32 bytes hex, permisos solo del usuario; DACL restringida en Windows) y lo regenera si está vacío o corrupto.
+  - Todas las escrituras HTTP (`POST`/`PUT`/`PATCH`/`DELETE`) y `/mcp` exigen `X-Dioptra-Token: <token>` (o `Authorization: Bearer <token>`); sin token o con token incorrecto → `401 invalid_token` sin efectos. Las lecturas y `GET /api/health` siguen abiertas.
+  - El puente stdio `dioptra mcp` y la UI servida por el daemon lo envían solos (la UI lo recibe por `<meta name="dioptra-token">`, sin script inline): los clientes MCP por comando no cambian nada.
+  - Un cliente HTTP propio lee `~/.dioptra/token` y lo manda en la cabecera `X-Dioptra-Token` en cada escritura o llamada a `/mcp`.
+- **Lienzo sin CORS `*`:** los recursos del lienzo ya no responden `Access-Control-Allow-Origin: *`; las pantallas cargan módulos, fuentes e imágenes desde la ruta con clave aleatoria `/canvas-assets/{key}/` (`ACAO: null` solo para subrecursos con `Origin: null`). Una pantalla abierta en pestaña aparte corre en `sandbox` (`DesignCanvasCSP`) y no puede leer `/` ni el token. Los errores HTTP del lienzo ya no exponen texto interno (se registran en el log).
+- **Lienzo con flujo de diseño estilo Gentle:**
+  - Intención por comentario — **Directiva / Pregunta / Cambio / Nota** (`intent`, por defecto `change`) —, con pines de color y letra por intención y filtros Abiertos/Aplicados/Resueltos/Todos + chips de intención.
+  - Nota de resolución visible junto al pin (una línea, ≤500 caracteres, se borra al reabrir; se guardan `resolvedAt`/`resolvedBy`) y resolución en lote.
+  - Entregas por pantalla `sent` / `in_progress` / `implemented` con nota ≤1000 y `preview_url` solo http(s) loopback; insignia de estado por pantalla y evento SSE `canvas_handoff_updated`.
+  - Panel **«Comparar»** lado a lado: pantalla del lienzo vs la app en `preview_url` (CSP `frame-src` solo loopback).
+  - MCP: nueva herramienta `canvas_handoff`, `canvas_resolve_feedback` acepta `ids[]` (se conserva `annotation_id`) y `canvas_get_feedback` filtra por `intent`. HTTP: `POST …/annotations/resolve` y `GET/PUT /api/canvases/{p}/{c}/handoffs`.
+- **Migración `9`:** columnas `intent`/`resolved_at`/`resolved_by`/`part_id` en anotaciones, `chosen_board`/`asset_key` en lienzos y tabla `canvas_handoffs`; compatible con bases v8 sin pérdida de datos. Nota de downgrade: un lienzo registrado por v1.3.2 sobre una base v9 recibe su clave al abrirse.
+- **Integración Gentle Shell:** extensión `integrations/gentle-shell/dioptra-goal-close.ts` reparada (sin BOM, acentos UTF-8 correctos y `tool: 'Gentle Shell'`).
+- **Notas de actualización:**
+  - Reiniciar el daemon (`:7474`) tras actualizar el binario.
+  - Los clientes HTTP de terceros que escriben o usan `/mcp` necesitan el token (`X-Dioptra-Token`).
+  - Una nota de resolución con estado `open` ahora responde `400`.
+  - `[::1]` no se puede usar en `frame-src` (CSP no admite hosts IPv6): para «Comparar» use `localhost` o `127.0.0.1`.
+
 ## v1.3.2 — 2026-11-27
 
 ### Organización por Defecto «Hoy», Menú `⋯` en Carpetas/Subcarpetas, Protección de Foco y Rendimiento
