@@ -539,8 +539,8 @@ func NormalizeBlock(rawAny any, path string, depth int, warnings *[]Warning) []m
 		if !hasSrc && !hasHTML {
 			return []map[string]any{degradeBlock(rawBlock, path, "canvas", "falta html o src", warnings)}
 		}
-		if hasHTML && len(htmlStr) > 200*1024 {
-			return []map[string]any{degradeBlock(rawBlock, path, "canvas", "html excede el límite de 200 KB", warnings)}
+		if hasHTML && len(htmlStr) > MaxCanvasHTMLBytes {
+			return []map[string]any{degradeBlock(rawBlock, path, "canvas", "html excede el límite de 8 MiB", warnings)}
 		}
 		h := 320
 		if hNum, ok := asInt(rawBlock["h"]); ok {
@@ -568,6 +568,10 @@ func NormalizeBlock(rawAny any, path string, depth int, warnings *[]Warning) []m
 	return []map[string]any{degradeBlock(rawBlock, path, tStr, "tipo no soportado", warnings)}
 }
 
+// MaxCanvasHTMLBytes define el límite máximo de un free-canvas embebido en un reporte (8 MiB,
+// alineado con export.MaxStaticAssetBytes; el HTML se aísla en la tabla canvas_blocks fuera de envelope_json).
+const MaxCanvasHTMLBytes = 8 * 1024 * 1024
+
 func degradeBlock(rawAny any, path, fromType, reason string, warnings *[]Warning) map[string]any {
 	*warnings = append(*warnings, Warning{
 		Path:   path,
@@ -577,7 +581,7 @@ func degradeBlock(rawAny any, path, fromType, reason string, warnings *[]Warning
 	meta := DegradedMeta{From: fromType, Reason: reason}
 
 	if rawMap, ok := rawAny.(map[string]any); ok && rawMap != nil {
-		// (a) Si tiene src o html string -> code
+		// (a) Si tiene src o html string -> code (si es un canvas enorme > 64 KB, no volcar megabytes de base64 en envelope_json)
 		if srcStr, okS := asString(rawMap["src"]); okS {
 			lang, _ := asNonEmptyString(rawMap["lang"])
 			if lang == "" {
@@ -595,10 +599,21 @@ func degradeBlock(rawAny any, path, fromType, reason string, warnings *[]Warning
 			if lang == "" {
 				lang = "html"
 			}
+			outSrc := htmlStr
+			if fromType == "canvas" && len(htmlStr) > 64*1024 {
+				mib := float64(len(htmlStr)) / (1024.0 * 1024.0)
+				preview := htmlStr
+				if len(preview) > 1200 {
+					preview = preview[:1200] + "\n<!-- ... contenido omitido ... -->"
+				}
+				outSrc = fmt.Sprintf("<!-- Canvas omitido (%.2f MiB > 8.00 MiB). Registra artefactos multipantalla pesados en disco con canvas_register -->\n%s", mib, preview)
+			} else {
+				outSrc = truncateLines(htmlStr, 2000, path+".html", warnings)
+			}
 			return map[string]any{
 				"t":        "code",
 				"lang":     lang,
-				"src":      truncateLines(htmlStr, 2000, path+".html", warnings),
+				"src":      outSrc,
 				"degraded": meta,
 			}
 		}

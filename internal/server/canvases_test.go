@@ -147,3 +147,73 @@ func TestDesignCanvasHTTP_SecurityAndMCPFlow(t *testing.T) {
 		t.Fatalf("manifest inesperado: %d %s", wMan.Code, wMan.Body.String())
 	}
 }
+
+func TestDesignCanvasHTTP_MediaRangeAndModuleCORS(t *testing.T) {
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	defer st.Close()
+
+	canvasRoot := t.TempDir()
+	projDir := filepath.Join(canvasRoot, "project")
+	if err := os.MkdirAll(projDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(projDir, "canvas.json"), []byte(`{
+		"title":"Reel 2.5D",
+		"pages":[{"id":"v1","name":"v1"}],
+		"boards":{"Reel.dc.html":{"x":0,"y":0,"w":540,"h":960,"title":"Reel","page":"v1","is_interactive":true}}
+	}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(projDir, "Reel.dc.html"), []byte(`<!doctype html><html><body><video src="./demo.mp4"></video></body></html>`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(projDir, "scene.mjs"), []byte(`export const ok = true;`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fakeMp4 := []byte("0123456789ABCDEF0123456789ABCDEF")
+	if err := os.WriteFile(filepath.Join(projDir, "demo.mp4"), fakeMp4, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	srv := New(Options{Store: st, BaseURL: "http://127.0.0.1:7474"})
+	if _, err := srv.CanvasRegister(context.Background(), mcpserver.CanvasRegisterInput{
+		Project:  "demo-project",
+		CanvasID: "reel-test",
+		Title:    "Reel Test",
+		DirPath:  canvasRoot,
+	}); err != nil {
+		t.Fatalf("CanvasRegister: %v", err)
+	}
+
+	// 1. Range request (206 Partial Content) sobre MP4 local + media-src en CSP + CORS.
+	reqMp4 := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:7474/canvases/demo-project/reel-test/project/demo.mp4", nil)
+	reqMp4.Header.Set("Range", "bytes=0-7")
+	recMp4 := httptest.NewRecorder()
+	srv.ServeHTTP(recMp4, reqMp4)
+	if recMp4.Code != http.StatusPartialContent {
+		t.Fatalf("esperaba 206 Partial Content, obtuvo %d (%s)", recMp4.Code, recMp4.Body.String())
+	}
+	if got := recMp4.Body.String(); got != "01234567" {
+		t.Fatalf("rango MP4 inesperado: %q", got)
+	}
+	if ct := recMp4.Header().Get("Content-Type"); ct != "video/mp4" {
+		t.Fatalf("Content-Type MP4 inesperado: %q", ct)
+	}
+	if !strings.Contains(recMp4.Header().Get("Content-Security-Policy"), "media-src 'self'") {
+		t.Fatalf("CSP debe incluir media-src 'self': %q", recMp4.Header().Get("Content-Security-Policy"))
+	}
+	if aca := recMp4.Header().Get("Access-Control-Allow-Origin"); aca != "*" {
+		t.Fatalf("esperaba ACAO=* en MP4, obtuvo %q", aca)
+	}
+
+	// 2. Módulo ES local (.mjs) con ACAO=* para iframe sandbox="allow-scripts".
+	reqJs := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:7474/canvases/demo-project/reel-test/project/scene.mjs", nil)
+	recJs := httptest.NewRecorder()
+	srv.ServeHTTP(recJs, reqJs)
+	if recJs.Code != http.StatusOK || recJs.Header().Get("Access-Control-Allow-Origin") != "*" {
+		t.Fatalf("scene.mjs inesperado: code=%d acao=%q", recJs.Code, recJs.Header().Get("Access-Control-Allow-Origin"))
+	}
+}

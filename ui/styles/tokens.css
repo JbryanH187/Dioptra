@@ -379,6 +379,70 @@ table[data-numeric="true"] {
   background-color: var(--scrollbar-thumb-hover);
 }
 
+/* Paleta Editorial Vectorial de Impresión (@media print · SHARE-01) -------- */
+@media print {
+  :root,
+  [data-theme="dark"],
+  [data-theme="light"] {
+    color-scheme: light;
+    --color-bg-body: #FFFFFF;
+    --color-surface-sunken: #F6F4EE;
+    --color-surface-base: #FFFFFF;
+    --color-surface-raised: #F8F6F1;
+    --color-surface-hover: #EFECE4;
+    --color-surface-elevated: #FFFFFF;
+    --color-ink: #1F1A15;
+    --color-ink-shadow: transparent;
+    --color-border: #C9C1B4;
+    --color-border-strong: #8E5E1E;
+    --color-border-translucent: rgba(31, 26, 21, 0.22);
+    --color-text-primary: #14110E;
+    --color-text-secondary: #2D2620;
+    --color-text-soft: #574B3F;
+    --color-accent-fg: #8A340C;
+    --color-gold-text: #574100;
+    --color-bronze-text: #6B4512;
+    --color-stone-abyss: #F6F4EE;
+    --color-stone-obsidian: #F8F6F1;
+    --color-stone-slab: #F3EFE6;
+    --color-stone-steel: #EAE5D9;
+    --color-sev-info: #2F3A4A;
+    --color-sev-success: #17533A;
+    --color-sev-warning: #9A7400;
+    --color-sev-error: #861D10;
+    --color-sev-info-fg: #2F3A4A;
+    --color-sev-success-fg: #17533A;
+    --color-sev-warning-fg: #574100;
+    --color-sev-error-fg: #861D10;
+    --color-sev-info-bg: #F1F5F9;
+    --color-sev-success-bg: #ECFDF5;
+    --color-sev-warning-bg: #FFFBEB;
+    --color-sev-error-bg: #FEF2F2;
+    --color-sev-info-border: #64748B;
+    --color-sev-success-border: #17533A;
+    --color-sev-warning-border: #9A7400;
+    --color-sev-error-border: #861D10;
+    --syn-text: #14110E;
+    --syn-keyword: #5E1C94;
+    --syn-string: #17533A;
+    --syn-number: #7A2E0B;
+    --syn-function: #00507F;
+    --syn-type: #05297A;
+    --syn-comment: #4E5566;
+    --shadow-default: none;
+    --shadow-hover: none;
+    --shadow-floating: none;
+    --shadow-inset: none;
+    --shadow-ink-sm: none;
+    --shadow-ink-md: none;
+    --shadow-ink-lg: none;
+    --bevel-stone: none;
+    --bevel-copper: none;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
+
 /* --------------------------------------------------------------------------
    Tabla de contraste "Reliquia" (WCAG 2.x; valores calculados y validados
    en el análisis previo; umbral texto ≥ 4.5:1, no-texto ≥ 3:1).

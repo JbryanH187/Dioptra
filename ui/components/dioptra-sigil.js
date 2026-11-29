@@ -657,3 +657,76 @@ export class DxSigil extends HTMLElement {
 }
 
 if (!customElements.get('dx-sigil')) customElements.define('dx-sigil', DxSigil);
+
+// ---------- Favicon animado del ojo Dioptra (parpadeo sutil en pestaña) ----------
+(function initDioptraBlinkingFavicon() {
+  if (typeof document === 'undefined' || !document.head || window.__dxFaviconInit) return;
+  window.__dxFaviconInit = true;
+
+  const buildFaviconUri = (lidOffset) => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-132 -122 264 244">` +
+      `<defs><clipPath id="s"><path d="${SOCKET_D}"/></clipPath></defs>` +
+      `<g transform="rotate(-16)">` +
+      `<path d="${SOCKET_D}" fill="#0D141C" stroke="#0E1116" stroke-width="18"/>` +
+      `<g clip-path="url(#s)">` +
+      `<circle cx="0" cy="0" r="47" fill="#F8C622" stroke="#0E1116" stroke-width="10"/>` +
+      `<circle cx="0" cy="0" r="20" fill="#090B0E"/>` +
+      `<circle cx="11" cy="-9" r="7" fill="#FFF9CF"/>` +
+      `<g transform="translate(0,${-lidOffset})"><path d="${LID_SUP_D}" fill="#DA6820" stroke="#0E1116" stroke-width="8"/></g>` +
+      `<g transform="translate(0,${lidOffset})"><path d="${LID_INF_D}" fill="#BA4F18" stroke="#0E1116" stroke-width="8"/></g>` +
+      `</g>` +
+      `<path d="${DOME_D}" fill="#DA6820" stroke="#0E1116" stroke-width="15" stroke-linejoin="round"/>` +
+      `<path d="${CUP_D}" fill="#BA4F18" stroke="#0E1116" stroke-width="15" stroke-linejoin="round"/>` +
+      `</g></svg>`;
+    return 'data:image/svg+xml,' + encodeURIComponent(svg);
+  };
+
+  const FRAMES = {
+    open: buildFaviconUri(62),
+    half: buildFaviconUri(24),
+    closed: buildFaviconUri(1)
+  };
+
+  const ensureLink = () => {
+    let link = document.getElementById('dx-favicon') || document.querySelector('link[rel~="icon"]');
+    if (!link) {
+      link = document.createElement('link');
+      link.id = 'dx-favicon';
+      link.rel = 'icon';
+      link.type = 'image/svg+xml';
+      document.head.appendChild(link);
+    }
+    return link;
+  };
+
+  const link = ensureLink();
+  link.href = FRAMES.open;
+
+  const mq = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+  let blinking = false;
+  let timer = 0;
+
+  const doBlink = () => {
+    if (blinking || document.hidden || (mq && mq.matches)) return;
+    blinking = true;
+    link.href = FRAMES.half;
+    setTimeout(() => { link.href = FRAMES.closed; }, 65);
+    setTimeout(() => { link.href = FRAMES.half; }, 160);
+    setTimeout(() => { link.href = FRAMES.open; blinking = false; }, 225);
+  };
+
+  const schedule = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      doBlink();
+      schedule();
+    }, 3800 + Math.random() * 2800);
+  };
+
+  document.addEventListener('dx-sigil-blink', () => doBlink());
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) clearTimeout(timer);
+    else schedule();
+  });
+  schedule();
+})();

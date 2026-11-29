@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="es" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <title>8 · Móvil Catálogo · GROMA v1</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Marcellus&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="./groma-theme.css">
+  <script src="./support.js"></script>
+  <script src="./groma-emblem.js"></script>
+  <style>
+    .board { width: 390px; height: 844px; display: flex; flex-direction: column; }
+    .m-head { position: relative; height: 56px; padding: 0 14px; background: var(--sky-surface); border-bottom: 1px solid var(--line-mid); display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; }
+    .m-head::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 2.5px; background: linear-gradient(90deg, var(--crimson) 0%, var(--gilt) 52%, var(--crystal) 100%); }
+    .m-body { flex: 1; padding: 14px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
+    .m-kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .m-kpi { padding: 12px; }
+    .m-card { padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+  </style>
+</head>
+<body>
+<x-dc class="gr-stage board">
+  <header class="m-head">
+    <a class="gr-btn gr-btn-icon" style="width:38px; height:38px;" href="12-Movil-Drawer-Abierto.dc.html" aria-label="Abrir menú móvil">
+      <div data-groma-emblem="glyph"></div>
+    </a>
+    <span style="font:400 18px/1 var(--font-display); letter-spacing:0.14em;">GROMA</span>
+    <a class="gr-btn gr-btn-icon" style="width:38px; height:38px;" href="09-Command-Palette-y-Publicar.dc.html" aria-label="Buscar">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    </a>
+  </header>
+
+  <div class="m-body">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <h1 style="margin:0; font:400 22px/1.15 var(--font-display);">Catálogo de Sistemas</h1>
+      <span class="gr-badge b-ok">6 sis.</span>
+    </div>
+
+    <div class="m-kpis">
+      <div class="gr-card gr-reticle m-kpi"><div class="gr-kpi-label">Artefactos</div><div class="gr-kpi-val" style="font-size:26px;">42</div><div class="gr-kpi-foot">Vigentes</div></div>
+      <div class="gr-card gr-reticle m-kpi"><div class="gr-kpi-label">Salud Doc.</div><div class="gr-kpi-val" style="font-size:26px;">88%</div><div class="gr-kpi-foot warn">2 &gt;90d</div></div>
+    </div>
+
+    <a class="gr-card gr-reticle m-card" href="13-Movil-Visor-ADR.dc.html">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span class="gr-mono" style="font-size:11px; color:var(--crimson); font-weight:600;">CK · COMERCIO</span>
+        <span class="gr-badge b-ok">v2.3 · 100%</span>
+      </div>
+      <strong style="font-size:15px;">Checkout 2.0</strong>
+      <div class="gr-health"><div class="gr-health-track" style="flex:1;"><div class="gr-health-fill" style="width:100%;"></div></div><span class="gr-mono" style="font-size:11px; color:var(--crystal);">C4·Flu·API·ADR</span></div>
+    </a>
+
+    <a class="gr-card gr-reticle m-card" href="13-Movil-Visor-ADR.dc.html">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span class="gr-mono" style="font-size:11px; color:var(--crimson); font-weight:600;">CS · FINANZAS</span>
+        <span class="gr-badge b-ok">v4.1 · 100%</span>
+      </div>
+      <strong style="font-size:15px;">Cuentas y Saldos</strong>
+      <div class="gr-health"><div class="gr-health-track" style="flex:1;"><div class="gr-health-fill" style="width:100%;"></div></div><span class="gr-mono" style="font-size:11px; color:var(--crystal);">C4·Flu·API·ADR</span></div>
+    </a>
+
+    <a class="gr-card m-card" href="13-Movil-Visor-ADR.dc.html">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span class="gr-mono" style="font-size:11px; color:var(--gilt-text); font-weight:600;">IN · LOGÍSTICA</span>
+        <span class="gr-badge b-wip">&gt;90 días</span>
+      </div>
+      <strong style="font-size:15px;">Inventario Omnicanal</strong>
+      <div class="gr-health"><div class="gr-health-track" style="flex:1;"><div class="gr-health-fill mid" style="width:75%;"></div></div><span class="gr-mono" style="font-size:11px; color:var(--gilt-text);">75% salud</span></div>
+    </a>
+
+    <a class="gr-card m-card" href="13-Movil-Visor-ADR.dc.html">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span class="gr-mono" style="font-size:11px; color:var(--text-soft); font-weight:600;">PV · COMERCIO</span>
+        <span class="gr-badge b-wip">En construcción</span>
+      </div>
+      <strong style="font-size:15px;">Punto de Venta Móvil</strong>
+      <div class="gr-health"><div class="gr-health-track" style="flex:1;"><div class="gr-health-fill mid" style="width:50%;"></div></div><span class="gr-mono" style="font-size:11px; color:var(--gilt-text);">50% salud</span></div>
+    </a>
+  </div>
+</x-dc>
+</body>
+</html>

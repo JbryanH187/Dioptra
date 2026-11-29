@@ -229,6 +229,27 @@ const calloutSheet = createSheet(`
       border: 1px solid CanvasText;
     }
   }
+
+  @media print {
+    :host,
+    [part="callout"] {
+      filter: none !important;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    [part="callout"]::before {
+      clip-path: none !important;
+      background: var(--sev-bg, #F8F6F1) !important;
+      box-shadow: none !important;
+      border: 1px solid var(--sev-border, #C9C1B4) !important;
+      border-left: 4px solid var(--sev-border, #8A340C) !important;
+      border-radius: 4px !important;
+    }
+    [part="title"] {
+      white-space: normal !important;
+      overflow: visible !important;
+    }
+  }
 `);
 
 export class DxSeverityCallout extends HTMLElement {

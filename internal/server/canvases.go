@@ -22,13 +22,14 @@ import (
 
 const (
 	// DesignCanvasCSP aísla las pantallas de un lienzo multipantalla: permite scripts
-	// propios del bundle local y tipografías web de Google Fonts (solo lectura visual),
-	// pero bloquea scripts externos, llamadas de red (connect-src 'none') y montaje en
-	// orígenes ajenos (frame-ancestors 'self'). La UI además monta cada pantalla en
-	// <iframe sandbox="allow-scripts"> (origen opaco null).
-	DesignCanvasCSP = "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' https: data: blob:; font-src 'self' https://fonts.gstatic.com data:; connect-src 'none'; frame-ancestors 'self'"
+	// propios del bundle local, media local (.mp4/.webm/.mp3/.wav) y tipografías web de
+	// Google Fonts (solo lectura visual), pero bloquea scripts externos, llamadas de red
+	// (connect-src 'none') y montaje en orígenes ajenos (frame-ancestors 'self'). La UI
+	// además monta cada pantalla en <iframe sandbox="allow-scripts"> (origen opaco null).
+	DesignCanvasCSP = "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' https: data: blob:; media-src 'self' data: blob:; font-src 'self' https://fonts.gstatic.com data:; connect-src 'none'; frame-ancestors 'self'"
 
-	designCanvasMaxFileBytes = 8 << 20 // 8 MiB por archivo estático del lienzo
+	designCanvasMaxFileBytes  = 8 << 20  // 8 MiB por archivo estático del lienzo
+	designCanvasMaxMediaBytes = 64 << 20 // 64 MiB para videos/audio locales (.mp4/.webm/.mp3/.wav)
 )
 
 // designCanvasProbeScript se inyecta únicamente en la respuesta HTTP de pantallas .html
@@ -171,8 +172,12 @@ func formatAnnotationsSummary(list []store.CanvasAnnotation) string {
 		if a.TargetSelector != "" || a.TargetText != "" {
 			target = fmt.Sprintf(" [el: %s %q]", a.TargetSelector, a.TargetText)
 		}
+		geomRaw, err := json.Marshal(a.Geometry)
+		if err != nil || len(geomRaw) == 0 {
+			geomRaw = []byte("{}")
+		}
 		fmt.Fprintf(&b, "- [%s · %s · %s · %s]%s geom=%s — %s",
-			a.ID, a.BoardFile, a.Kind, a.Status, target, string(a.Geometry), a.Comment)
+			a.ID, a.BoardFile, a.Kind, a.Status, target, string(geomRaw), a.Comment)
 	}
 	return b.String()
 }
@@ -261,14 +266,14 @@ func (s *AppServer) handleListCanvasAnnotations(w http.ResponseWriter, r *http.R
 
 func (s *AppServer) handleCreateCanvasAnnotation(w http.ResponseWriter, r *http.Request) {
 	var payload struct {
-		PageID         string          `json:"pageId"`
-		BoardFile      string          `json:"boardFile"`
-		Kind           string          `json:"kind"`
-		Geometry       json.RawMessage `json:"geometry"`
-		TargetSelector string          `json:"targetSelector"`
-		TargetText     string          `json:"targetText"`
-		Comment        string          `json:"comment"`
-		Author         string          `json:"author"`
+		PageID         string         `json:"pageId"`
+		BoardFile      string         `json:"boardFile"`
+		Kind           string         `json:"kind"`
+		Geometry       map[string]any `json:"geometry"`
+		TargetSelector string         `json:"targetSelector"`
+		TargetText     string         `json:"targetText"`
+		Comment        string         `json:"comment"`
+		Author         string         `json:"author"`
 	}
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 128*1024))
 	if err := dec.Decode(&payload); err != nil {
@@ -358,6 +363,49 @@ func (s *AppServer) handleDeleteCanvasAnnotation(w http.ResponseWriter, r *http.
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
+func isCanvasMediaExt(ext string) bool {
+	switch ext {
+	case ".mp4", ".webm", ".ogg", ".ogv", ".mp3", ".wav", ".m4a":
+		return true
+	default:
+		return false
+	}
+}
+
+func canvasContentType(ext string, sniff []byte) string {
+	switch ext {
+	case ".html", ".htm":
+		return "text/html; charset=utf-8"
+	case ".js", ".mjs":
+		return "application/javascript; charset=utf-8"
+	case ".css":
+		return "text/css; charset=utf-8"
+	case ".json":
+		return "application/json; charset=utf-8"
+	case ".svg":
+		return "image/svg+xml"
+	case ".mp4":
+		return "video/mp4"
+	case ".webm":
+		return "video/webm"
+	case ".ogg", ".ogv":
+		return "video/ogg"
+	case ".mp3":
+		return "audio/mpeg"
+	case ".wav":
+		return "audio/wav"
+	case ".m4a":
+		return "audio/mp4"
+	}
+	if ct := mime.TypeByExtension(ext); ct != "" {
+		return ct
+	}
+	if len(sniff) > 0 {
+		return http.DetectContentType(sniff)
+	}
+	return "application/octet-stream"
+}
+
 func (s *AppServer) handleServeCanvasAsset(w http.ResponseWriter, r *http.Request) {
 	c, err := s.store.GetDesignCanvas(r.Context(), r.PathValue("project"), r.PathValue("canvasId"))
 	if err != nil {
@@ -370,6 +418,30 @@ func (s *AppServer) handleServeCanvasAsset(w http.ResponseWriter, r *http.Reques
 		http.Error(w, "ruta no permitida", http.StatusForbidden)
 		return
 	}
+	ext := strings.ToLower(path.Ext(rel))
+
+	// Media local (.mp4/.webm/.mp3/.wav): servir vía http.ServeContent para soporte
+	// nativo de HTTP Range (206 Partial Content / scrubbing) y límite de 64 MiB.
+	if isCanvasMediaExt(ext) {
+		f, fi, err := openContainedCanvasFile(c.DirPath, rel, designCanvasMaxMediaBytes)
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				http.NotFound(w, r)
+				return
+			}
+			http.Error(w, "ruta no permitida", http.StatusForbidden)
+			return
+		}
+		defer f.Close()
+		w.Header().Set("Content-Security-Policy", DesignCanvasCSP)
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Content-Type", canvasContentType(ext, nil))
+		http.ServeContent(w, r, fi.Name(), fi.ModTime(), f)
+		return
+	}
+
 	data, err := readContainedCanvasFile(c.DirPath, rel)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -380,28 +452,15 @@ func (s *AppServer) handleServeCanvasAsset(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	ext := strings.ToLower(path.Ext(rel))
-	ct := mime.TypeByExtension(ext)
-	if ct == "" {
-		switch ext {
-		case ".html", ".htm":
-			ct = "text/html; charset=utf-8"
-		case ".js", ".mjs":
-			ct = "application/javascript; charset=utf-8"
-		case ".css":
-			ct = "text/css; charset=utf-8"
-		case ".json":
-			ct = "application/json; charset=utf-8"
-		case ".svg":
-			ct = "image/svg+xml"
-		default:
-			ct = http.DetectContentType(data)
-		}
-	}
-
+	ct := canvasContentType(ext, data)
 	w.Header().Set("Content-Security-Policy", DesignCanvasCSP)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "no-store")
+	if ext != ".html" && ext != ".htm" {
+		// Permite que iframes sandbox="allow-scripts" (origen opaco null) carguen
+		// módulos ES locales (.js/.mjs) y assets propios sin bloqueo CORS.
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+	}
 	w.Header().Set("Content-Type", ct)
 
 	if ext == ".html" || ext == ".htm" {
@@ -410,34 +469,42 @@ func (s *AppServer) handleServeCanvasAsset(w http.ResponseWriter, r *http.Reques
 	_, _ = w.Write(data)
 }
 
-func readContainedCanvasFile(rootDir, rel string) ([]byte, error) {
+func openContainedCanvasFile(rootDir, rel string, maxBytes int64) (*os.File, os.FileInfo, error) {
 	cleanRel, ok := cleanRelPath(rel)
 	if !ok || isBlockedPath(cleanRel) {
-		return nil, errors.New("ruta bloqueada")
+		return nil, nil, errors.New("ruta bloqueada")
 	}
 	realRoot, err := filepath.EvalSymlinks(rootDir)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	realPath, err := filepath.EvalSymlinks(filepath.Join(realRoot, filepath.FromSlash(cleanRel)))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	inner, err := filepath.Rel(realRoot, realPath)
 	if err != nil || inner == ".." || strings.HasPrefix(inner, ".."+string(filepath.Separator)) || filepath.IsAbs(inner) {
-		return nil, errors.New("ruta fuera del lienzo")
+		return nil, nil, errors.New("ruta fuera del lienzo")
 	}
 	if isBlockedPath(filepath.ToSlash(inner)) {
-		return nil, errors.New("archivo bloqueado")
+		return nil, nil, errors.New("archivo bloqueado")
 	}
 	fi, err := os.Stat(realPath)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if !fi.Mode().IsRegular() || fi.Size() > designCanvasMaxFileBytes {
-		return nil, errors.New("archivo no válido o excede límite")
+	if !fi.Mode().IsRegular() || fi.Size() > maxBytes {
+		return nil, nil, errors.New("archivo no válido o excede límite")
 	}
 	f, err := os.Open(realPath)
+	if err != nil {
+		return nil, nil, err
+	}
+	return f, fi, nil
+}
+
+func readContainedCanvasFile(rootDir, rel string) ([]byte, error) {
+	f, _, err := openContainedCanvasFile(rootDir, rel, designCanvasMaxFileBytes)
 	if err != nil {
 		return nil, err
 	}

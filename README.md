@@ -129,8 +129,12 @@ dioptra roots list|set <project> <path>|remove <project> # Authorized source roo
 - [`integrations/skills/dioptra-design-canvas/SKILL.md`](./integrations/skills/dioptra-design-canvas/SKILL.md) — Protocol for opt-in multi-screen design canvases (`canvas_register`, `canvas_get_feedback`, `canvas_resolve_feedback`).
 - [`integrations/skills/arquitectura-lienzo-ux/SKILL.md`](./integrations/skills/arquitectura-lienzo-ux/SKILL.md) — Style-agnostic structural blueprint for product design canvases (Foundations → Mobile → Staff → Tablet/Desktop, `v1`/`v2`/`v3` pages, spacing math).
 - [`integrations/skills/seguridad-api-pragmatica/SKILL.md`](./integrations/skills/seguridad-api-pragmatica/SKILL.md) — Pragmatic 3-layer API & Backend Security copilot (Auth/BOLA/JWT, Rate-Limiting/OWASP API4, conditional Anti-Prompt-Injection).
+- [`integrations/skills/dioptra-workspace-sync/SKILL.md`](./integrations/skills/dioptra-workspace-sync/SKILL.md) — Keep Dioptra SQLite workspaces, sub-teams, and source roots synchronized.
 - [`integrations/skills/trabajo-en-equipo/SKILL.md`](./integrations/skills/trabajo-en-equipo/SKILL.md) — Multi-role `dev` / `ux` / `tester` / `po` / `moderador` coordination protocol.
 - [`integrations/skills/observador-e2e/SKILL.md`](./integrations/skills/observador-e2e/SKILL.md) — Manual E2E test observation & log-quality audit rubric.
+- [`integrations/skills/empty-library-animation-skill/SKILL.md`](./integrations/skills/empty-library-animation-skill/SKILL.md) — Opt-in 60 FPS compositor-only kinetic animation & JIT VRAM architect for CSP-isolated surfaces (`free-canvas`, `DesignCanvasCSP`).
+- [`integrations/skills/README.md`](./integrations/skills/README.md) — Full cross-tool skills backup catalog (23 bundled skills + upstream index for third-party suites).
+- [`integrations/publishers/`](./integrations/publishers/) — Ready-to-drop publisher adapters (Google Apps Script Drive, Confluence) & `publishers.example.json`.
 - [`integrations/gentle-shell/`](./integrations/gentle-shell/) — Ready-to-drop extension (`dioptra-goal-close.ts`) for Gentle Shell / Pi.
 
 ---

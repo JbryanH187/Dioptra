@@ -40,6 +40,7 @@ export class DxSessions extends HTMLElement {
 
   connectedCallback() {
     this.hidden = true;
+    if (document.documentElement?.dataset?.dxMode === 'preview') return;
     this._load();
     this._timer = setInterval(() => {
       if (document.visibilityState === 'visible') this._load();

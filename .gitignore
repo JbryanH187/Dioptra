@@ -2,6 +2,7 @@
 /dioptra
 dioptra.exe
 *.exe
+*.exe.prev*
 *.test
 *.out
 dist/

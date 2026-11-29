@@ -28,6 +28,11 @@ func (s *Store) resolveProjectKey(ctx context.Context, key string) string {
 	return key
 }
 
+// ProjectGroupKeys devuelve todas las claves equivalentes al proyecto: la canónica más sus alias.
+func (s *Store) ProjectGroupKeys(ctx context.Context, project string) []string {
+	return s.projectGroupKeys(ctx, project)
+}
+
 // projectGroupKeys devuelve todas las claves equivalentes al proyecto: la canónica más sus alias.
 // Se usa para filtrar sin reescribir filas históricas.
 func (s *Store) projectGroupKeys(ctx context.Context, project string) []string {

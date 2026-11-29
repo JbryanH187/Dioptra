@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"dioptra/internal/roots"
+	"dioptra/internal/store"
 )
 
 const (
@@ -25,9 +27,10 @@ const (
 )
 
 // sourceHandler sirve GET /api/source: fragmentos de código bajo raíces registradas
-// explícitamente en roots.json (nunca adivina rutas).
+// explícitamente en roots.json (resolviendo alias y workspace padre del almacén).
 type sourceHandler struct {
 	rootsFile string
+	store     *store.Store
 	scheme    string
 	hosts     map[string]bool // Host válidos: 127.0.0.1:<port>, localhost:<port>
 
@@ -38,9 +41,10 @@ type sourceHandler struct {
 	loaded  bool
 }
 
-func newSourceHandler(reportsDir, baseURL string) *sourceHandler {
+func newSourceHandler(reportsDir, baseURL string, st *store.Store) *sourceHandler {
 	h := &sourceHandler{
 		rootsFile: roots.FilePath(reportsDir),
+		store:     st,
 		scheme:    "http",
 		hosts:     map[string]bool{},
 	}
@@ -131,13 +135,13 @@ func (h *sourceHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		ctxLines = min(n, sourceMaxContext)
 	}
 
-	// 3. Raíz registrada (recarga en caliente).
+	// 3. Raíz registrada (recarga en caliente + resolución canónica/padre/lienzo).
 	reg, err := h.registry()
 	if err != nil {
 		sourceError(w, http.StatusInternalServerError, "roots_unreadable", "No se pudo leer roots.json", nil)
 		return
 	}
-	root, ok := reg.Resolve(project)
+	root, ok := h.resolveProjectRoot(r.Context(), reg, project)
 	if !ok {
 		sourceError(w, http.StatusNotFound, "root_not_configured", "No hay raíz de código registrada para el proyecto",
 			map[string]any{"project": project, "hint": "dioptra roots set " + project + " <ruta>"})
@@ -231,6 +235,75 @@ func (h *sourceHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		"language":   languageFor(rel),
 		"lines":      out,
 	})
+}
+
+func (h *sourceHandler) resolveProjectRoot(ctx context.Context, reg *roots.Registry, project string) (string, bool) {
+	if root, ok := reg.Resolve(project); ok {
+		return root, true
+	}
+	if h.store == nil {
+		return "", false
+	}
+
+	seen := map[string]bool{project: true}
+	tryKeys := func(keys ...string) (string, bool) {
+		for _, k := range keys {
+			if k == "" || seen[k] {
+				continue
+			}
+			seen[k] = true
+			if root, ok := reg.Resolve(k); ok {
+				return root, true
+			}
+		}
+		return "", false
+	}
+
+	canon := h.store.ResolveProjectKey(ctx, project)
+	if root, ok := tryKeys(canon); ok {
+		return root, true
+	}
+	if root, ok := tryKeys(h.store.ProjectGroupKeys(ctx, project)...); ok {
+		return root, true
+	}
+
+	if parent := h.store.ParentWorkspaceOf(ctx, project); parent != "" {
+		if root, ok := tryKeys(parent); ok {
+			return root, true
+		}
+		if root, ok := tryKeys(h.store.ProjectGroupKeys(ctx, parent)...); ok {
+			return root, true
+		}
+	}
+
+	// Respaldo acotado: si el proyecto (o su padre) registró explícitamente un DesignCanvas
+	// dentro de un repositorio Git (<repo>/design/<slug>), subir <= 3 niveles hasta el marcador .git.
+	if canvases, err := h.store.ListDesignCanvases(ctx, project); err == nil {
+		for _, c := range canvases {
+			if repoRoot := findBoundedGitRepoRoot(c.DirPath, 3); repoRoot != "" {
+				return repoRoot, true
+			}
+		}
+	}
+	return "", false
+}
+
+func findBoundedGitRepoRoot(startDir string, maxUp int) string {
+	cur := filepath.Clean(strings.TrimSpace(startDir))
+	if cur == "" || cur == "." {
+		return ""
+	}
+	for i := 0; i <= maxUp; i++ {
+		if _, err := os.Stat(filepath.Join(cur, ".git")); err == nil {
+			return cur
+		}
+		next := filepath.Dir(cur)
+		if next == cur || next == "" {
+			break
+		}
+		cur = next
+	}
+	return ""
 }
 
 // cleanRelPath valida y normaliza una ruta relativa (separadores / o \).

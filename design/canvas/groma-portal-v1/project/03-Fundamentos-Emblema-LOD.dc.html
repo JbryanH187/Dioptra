@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="es" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <title>0.3 · Emblema Groma-Ghirahim 2.5D y 3 Niveles LOD · GROMA v1</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Marcellus&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="./groma-theme.css">
+  <script src="./support.js"></script>
+  <script src="./groma-emblem.js"></script>
+  <style>
+    .board { width: 1280px; height: 900px; padding: 36px 44px; display: flex; flex-direction: column; gap: 22px; }
+    .hdr { display: flex; align-items: flex-end; justify-content: space-between; padding-bottom: 14px; border-bottom: 1px solid var(--line-mid); position: relative; }
+    .hdr::before { content: ""; position: absolute; top: -18px; left: 0; right: 0; height: 2.5px; background: linear-gradient(90deg, var(--crimson) 0%, var(--gilt) 52%, var(--crystal) 100%); }
+    .kicker { font: 600 11px/1 var(--font-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--gilt-text); margin-bottom: 6px; }
+    .h1 { margin: 0; font: 400 30px/1.15 var(--font-display); }
+    .lod-grid { display: grid; grid-template-columns: 1.3fr 0.85fr 0.85fr; gap: 20px; }
+    .lod-card { padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+    .stage-hero { height: 220px; background: var(--sky-sunken); border: 1px solid var(--gilt); border-top: 3px solid var(--crimson); display: grid; place-items: center; position: relative; }
+    .stage-hero [data-groma-emblem="full"] svg { transform: scale(2.7); }
+    .stage-dark { height: 150px; background: #0B0812; border: 1px solid #D4A446; display: grid; place-items: center; }
+    .stage-light { height: 150px; background: #F3EFF8; border: 1px solid #C29132; display: grid; place-items: center; }
+    .api-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; flex: 1; }
+    .code-well { background: var(--sky-sunken); border: 1px solid var(--line-mid); padding: 14px 16px; font: 500 12px/1.6 var(--font-mono); color: var(--text-secondary); }
+  </style>
+</head>
+<body>
+<x-dc class="gr-stage board">
+  <header class="hdr">
+    <div>
+      <div class="kicker">FASE 3 (CHK-4 APROBADO) · IDENTIDAD ACTIVA · WINDOW.GROMAICONO</div>
+      <h1 class="h1">Emblema Vivo Groma-Ghirahim 2.5D — 3 Niveles LOD</h1>
+    </div>
+    <div style="display:flex; gap:8px;">
+      <button class="gr-btn gr-btn-primary" type="button" onclick="window.GromaIcono && window.GromaIcono.calibrar()">Calibrar (90°)</button>
+      <button class="gr-btn" type="button" onclick="window.GromaIcono && window.GromaIcono.orientar(180)">Orientar 180°</button>
+      <button class="gr-btn" type="button" onclick="window.GromaIcono && window.GromaIcono.reposar()">Reposar</button>
+      <button class="gr-btn gr-btn-crystal" type="button" onclick="window.GromaIcono && window.GromaIcono.activar()">Activar</button>
+    </div>
+  </header>
+
+  <div class="lod-grid">
+    <section class="gr-card gr-reticle lod-card">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span class="kicker" style="margin:0;">LOD 1 · FULL (58×64px EN SIDEBAR)</span>
+        <span class="gr-badge b-info">INTERACTIVO 2.5D</span>
+      </div>
+      <div class="stage-hero">
+        <div data-groma-emblem="full" title="Haz clic para calibrar 90°"></div>
+        <span style="position:absolute; bottom:8px; right:10px; font:500 10px/1 var(--font-mono); color:var(--text-soft);">Mueve el puntero o haz clic para calibrar</span>
+      </div>
+      <div style="font-size:13px; color:var(--text-secondary);">
+        <strong>4 brazos ortogonales</strong> con Z-order dinámico (<code>capa-brazos-fondo</code> / <code>capa-brazos-frente</code>), 4 plomadas pendulares en cristal turquesa, seguimiento ocular suave del puntero y los 2 rayos punteados perpendiculares (<code>#B82936</code> y <code>#2AA8C4</code>).
+      </div>
+    </section>
+
+    <section class="gr-card gr-reticle lod-card">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span class="kicker" style="margin:0;">LOD 2 · MARK (36×36px)</span>
+        <span class="gr-badge b-ok">RAIL 70px</span>
+      </div>
+      <div class="stage-dark">
+        <div data-groma-emblem="mark" style="transform:scale(2.1);"></div>
+      </div>
+      <div style="font-size:13px; color:var(--text-secondary);">
+        Proyección frontal simplificada sin plomadas ni animación continua. Mantiene cruz ortogonal Carmesí + Cristal y rombo central en oro antiguo para el <strong>rail colapsado de 70px</strong>.
+      </div>
+    </section>
+
+    <section class="gr-card gr-reticle lod-card">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span class="kicker" style="margin:0;">LOD 3 · GLYPH (18×18px)</span>
+        <span class="gr-badge b-wip">FAVICON / MÓVIL</span>
+      </div>
+      <div class="stage-light">
+        <div data-groma-emblem="glyph" style="transform:scale(3.4);"></div>
+      </div>
+      <div style="font-size:13px; color:var(--text-secondary);">
+        4 primitivas SVG planas con trazos reforzados (`2.4u` / `2u`) para máxima legibilidad en <strong>favicon de pestaña</strong> y botón disparador del drawer móvil (`&lt; 1024px`).
+      </div>
+    </section>
+  </div>
+
+  <div class="api-grid">
+    <section class="gr-card" style="padding:18px 20px;">
+      <div class="kicker">PARÁMETROS DE FÍSICA ZERO-BOUNCE Y DISPARADORES</div>
+      <table class="gr-table" style="margin-top:8px;">
+        <thead><tr><th>Parámetro / Evento</th><th>Valor</th><th>Efecto Visual</th></tr></thead>
+        <tbody>
+          <tr><td class="gr-mono">rigidez cruceta</td><td class="gr-mono">0.03</td><td>Alineación suave a múltiplo de 90°</td></tr>
+          <tr><td class="gr-mono">amortiguación</td><td class="gr-mono">0.85</td><td>Cero rebote plástico al asentarse</td></tr>
+          <tr><td class="gr-mono">péndulo plomadas</td><td class="gr-mono">0.92</td><td>Inercia orgánica en las 4 plomadas cristal</td></tr>
+          <tr><td class="gr-mono">prefers-reduced-motion</td><td class="gr-mono">stop rAF</td><td>Congela en el primer frame estático</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="gr-card" style="padding:18px 20px; display:flex; flex-direction:column; gap:10px;">
+      <div class="kicker">API PÚBLICA · WINDOW.GROMAICONO</div>
+      <div class="code-well">
+window.GromaIcono.calibrar();   // Clic, cambio de tema o Publicar<br>
+window.GromaIcono.orientar(90); // Alinea la cruz al eje activo<br>
+window.GromaIcono.reposar();    // Pausa rAF en Modo Presentación (F)<br>
+window.GromaIcono.activar();    // Reactiva paralaje al salir de F
+      </div>
+      <div class="gr-callout" style="margin-top:auto;">
+        <strong>Cero costo en reposo:</strong> el bucle <code>requestAnimationFrame</code> se auto-detiene al converger velocidad y ángulo (&lt; 0.002 rad), consumiendo 0% de CPU mientras el equipo lee ADRs o APIs.
+      </div>
+    </section>
+  </div>
+</x-dc>
+</body>
+</html>

@@ -13,6 +13,7 @@ import {
   SEV_SET,
   svgEl
 } from './shared.js';
+import './dx-share-menu.js';
 
 // Texto legible del sello de severidad máxima (claves = SEV_SET de shared.js).
 const SEAL_LABELS = Object.freeze({
@@ -99,6 +100,37 @@ export function instantiateBlockTree(blockSpec) {
   return element;
 }
 
+function applyBlockShareContext(element, blockSpec, reportMeta, fallbackIndex, parentTitle = '') {
+  if (!element || !blockSpec) return;
+  const blockPath = typeof blockSpec.rawPath === 'string' && blockSpec.rawPath !== ''
+    ? blockSpec.rawPath
+    : String(fallbackIndex);
+  const ownTitle = typeof blockSpec.data?.title === 'string' && blockSpec.data.title.trim()
+    ? blockSpec.data.title.trim()
+    : parentTitle || reportMeta.reportTitle || '';
+
+  if ('shareContext' in element) {
+    element.shareContext = {
+      reportId: reportMeta.reportId,
+      project: reportMeta.project,
+      reportTitle: reportMeta.reportTitle,
+      title: ownTitle,
+      blockPath,
+      onIsolatedPrint: reportMeta.onIsolatedPrint
+    };
+  }
+
+  if (blockSpec.t === 'section' && Array.isArray(blockSpec.data?.blocks)) {
+    const childElements = Array.from(element.children);
+    blockSpec.data.blocks.forEach((childSpec, idx) => {
+      const childEl = childElements[idx];
+      if (childEl) {
+        applyBlockShareContext(childEl, childSpec, reportMeta, `${blockPath}.${idx}`, ownTitle);
+      }
+    });
+  }
+}
+
 export class DxReport extends HTMLElement {
   constructor() {
     super();
@@ -167,6 +199,66 @@ export class DxReport extends HTMLElement {
     return this._lastResult?.warnings || [];
   }
 
+  _printReport() {
+    const sections = Array.from(this.querySelectorAll('dx-collapsible-section'));
+    for (const sec of sections) {
+      sec.expandForPrint?.();
+    }
+    try {
+      window.print();
+    } finally {
+      for (const sec of sections) {
+        sec.restoreAfterPrint?.();
+      }
+    }
+  }
+
+  _printIsolatedElement(targetEl) {
+    if (!targetEl || !this.contains(targetEl)) {
+      this._printReport();
+      return;
+    }
+    const expandedSections = [];
+    const markedAncestors = [];
+    this.dataset.dxPrintIsolated = 'true';
+    targetEl.dataset.dxPrintTarget = 'true';
+
+    // Expandir la propia sección objetivo y sus sub-secciones si las hubiera
+    if (targetEl.tagName === 'DX-COLLAPSIBLE-SECTION') {
+      targetEl.expandForPrint?.();
+      expandedSections.push(targetEl);
+    }
+    for (const innerSec of targetEl.querySelectorAll('dx-collapsible-section')) {
+      innerSec.expandForPrint?.();
+      expandedSections.push(innerSec);
+    }
+
+    // Marcar y abrir ancestros hasta llegar a .dx-report-body
+    let cur = targetEl.parentElement;
+    while (cur && cur !== this && !cur.classList.contains('dx-report-body')) {
+      cur.dataset.dxPrintAncestor = 'true';
+      markedAncestors.push(cur);
+      if (cur.tagName === 'DX-COLLAPSIBLE-SECTION') {
+        cur.expandForPrint?.();
+        expandedSections.push(cur);
+      }
+      cur = cur.parentElement;
+    }
+
+    try {
+      window.print();
+    } finally {
+      delete this.dataset.dxPrintIsolated;
+      delete targetEl.dataset.dxPrintTarget;
+      for (const anc of markedAncestors) {
+        delete anc.dataset.dxPrintAncestor;
+      }
+      for (const sec of expandedSections) {
+        sec.restoreAfterPrint?.();
+      }
+    }
+  }
+
   render() {
     // Render con claves: si se vuelve a pintar el MISMO reporte (SSE, revisión
     // nueva), los bloques cuyo contenido no cambió se reutilizan tal cual, y así
@@ -232,6 +324,16 @@ export class DxReport extends HTMLElement {
       }));
     });
     actions.appendChild(this._canvasBtn);
+
+    const shareMenu = document.createElement('dx-share-menu');
+    shareMenu.context = {
+      targetType: 'report',
+      id: report.id || '',
+      project: report.project || '',
+      title: report.title || '',
+      onPrint: () => this._printReport()
+    };
+    actions.appendChild(shareMenu);
     actions.appendChild(this._themeBtn);
 
     const isUpdated = Number(report.revision) > 1 && Boolean(report.updatedAt);
@@ -336,16 +438,23 @@ export class DxReport extends HTMLElement {
       }, ...updateBarChildren));
     }
 
+    const shareMeta = {
+      reportId: report.id || '',
+      project: report.project || '',
+      reportTitle: report.title || '',
+      onIsolatedPrint: (targetEl) => this._printIsolatedElement(targetEl)
+    };
     const sameReport = prevId !== undefined && prevId === report.id;
-    for (const blockSpec of report.blocks) {
+    report.blocks.forEach((blockSpec, idx) => {
       const key = blockKey(blockSpec);
       const pool = sameReport ? reusable.get(key) : null;
       const node = pool && pool.length ? pool.shift() : instantiateBlockTree(blockSpec);
       if (node) {
+        applyBlockShareContext(node, blockSpec, shareMeta, idx);
         body.appendChild(node);
         this._renderedBlocks.push({ key, node });
       }
-    }
+    });
 
     // Índice del reporte: con 3+ secciones de primer nivel, una fila de enlaces
     // que abre la sección elegida y la lleva a la vista.

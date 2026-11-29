@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="es" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <title>1 · Catálogo de Sistemas · GROMA v1</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Marcellus&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="./groma-theme.css">
+  <script src="./support.js"></script>
+  <script src="./groma-emblem.js"></script>
+  <style>
+    .board { width: 1440px; height: 900px; }
+    .filter-bar { display: flex; align-items: center; gap: 6px; }
+    .f-chip { height: 28px; padding: 0 11px; border: 1px solid var(--line-mid); background: var(--sky-surface); color: var(--text-secondary); font: 500 12px/1 var(--font-sans); cursor: pointer; }
+    .f-chip.on { background: var(--crimson); color: var(--on-crimson); border-color: var(--crimson); }
+    .sys-row { cursor: pointer; }
+  </style>
+</head>
+<body>
+<x-dc class="gr-stage board">
+  <div class="gr-shell">
+    <!-- SIDEBAR -->
+    <aside class="gr-sidebar" aria-label="Navegación GROMA">
+      <div class="gr-brand-head">
+        <div class="gr-emblem-stage" data-groma-emblem="full" title="Haz clic para calibrar"></div>
+        <div>
+          <div class="gr-brand-title">GROMA</div>
+          <div class="gr-brand-sub">ARQUITECTURA · v1</div>
+        </div>
+      </div>
+
+      <nav class="gr-nav">
+        <div>
+          <div class="gr-nav-label"><span>Vista Global</span><span>2</span></div>
+          <a class="gr-nav-item active" href="04-Catalogo-Sistemas.dc.html">
+            <span>Catálogo de Sistemas</span><span class="gr-code-pill">06</span>
+          </a>
+          <a class="gr-nav-item" href="05-Mapa-Dependencias.dc.html">
+            <span>Mapa de Dependencias 90°</span><span class="gr-code-pill">90°</span>
+          </a>
+        </div>
+
+        <div>
+          <div class="gr-nav-label"><span>Dominio · Comercio</span><span>2</span></div>
+          <a class="gr-nav-item" href="06-Vista-Sistema.dc.html">
+            <span>Checkout 2.0</span><span class="gr-code-pill">CK</span>
+          </a>
+          <a class="gr-nav-item" href="06-Vista-Sistema.dc.html">
+            <span>Punto de Venta Móvil</span><span class="gr-code-pill">PV</span>
+          </a>
+        </div>
+
+        <div>
+          <div class="gr-nav-label"><span>Dominio · Finanzas</span><span>2</span></div>
+          <a class="gr-nav-item" href="06-Vista-Sistema.dc.html">
+            <span>Cuentas y Saldos</span><span class="gr-code-pill">CS</span>
+          </a>
+          <a class="gr-nav-item" href="06-Vista-Sistema.dc.html">
+            <span>Motor de Pagos</span><span class="gr-code-pill">PG</span>
+          </a>
+        </div>
+
+        <div>
+          <div class="gr-nav-label"><span>Dominio · Logística</span><span>2</span></div>
+          <a class="gr-nav-item" href="06-Vista-Sistema.dc.html">
+            <span>Inventario Omnicanal</span><span class="gr-code-pill">IN</span>
+          </a>
+          <a class="gr-nav-item" href="06-Vista-Sistema.dc.html" style="color:var(--text-disabled);">
+            <span>Despacho CEDIS</span><span class="gr-code-pill">CD</span>
+          </a>
+        </div>
+      </nav>
+
+      <div class="gr-sidebar-foot">
+        <span>Rol sesión</span>
+        <div class="gr-role-seg"><span class="on">Publicador</span><span>Lector</span></div>
+      </div>
+    </aside>
+
+    <div class="gr-splitter" aria-hidden="true"></div>
+
+    <!-- MAIN -->
+    <main class="gr-main">
+      <header class="gr-masthead">
+        <div class="gr-crumb">
+          <span>GROMA</span><span>/</span><strong>Catálogo de Sistemas</strong>
+        </div>
+
+        <a class="gr-cmd-bar" href="09-Command-Palette-y-Publicar.dc.html" aria-label="Abrir búsqueda global">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <span>Buscar sistemas, APIs, ADRs o responsables...</span>
+          <span class="gr-kbd">Ctrl+K</span>
+        </a>
+
+        <div class="gr-actions">
+          <a class="gr-btn" href="08-Modo-Oscuro-Violeta.dc.html" title="Ver en Violeta Carbón y Rail 70px">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></svg>
+            <span>Violeta Carbón</span>
+          </a>
+          <a class="gr-btn gr-btn-primary" href="09-Command-Palette-y-Publicar.dc.html">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v14M5 12h14"/></svg>
+            <span>Publicar reporte</span>
+          </a>
+        </div>
+      </header>
+
+      <div class="gr-content">
+        <!-- 4 KPIs con Escuadras de Mira 90° -->
+        <section class="gr-kpi-grid" aria-label="Indicadores del portal">
+          <div class="gr-card gr-reticle gr-kpi">
+            <span class="gr-kpi-label">Sistemas Registrados</span>
+            <span class="gr-kpi-val">06</span>
+            <span class="gr-kpi-foot">5 vigentes · 1 próximamente</span>
+          </div>
+          <div class="gr-card gr-reticle gr-kpi">
+            <span class="gr-kpi-label">Artefactos Vigentes</span>
+            <span class="gr-kpi-val">42</span>
+            <span class="gr-kpi-foot">Publicados desde Dioptra</span>
+          </div>
+          <div class="gr-card gr-reticle gr-kpi">
+            <span class="gr-kpi-label">Flujos Interactivos</span>
+            <span class="gr-kpi-val">11</span>
+            <span class="gr-kpi-foot">Listos para Modo Presentación (F)</span>
+          </div>
+          <div class="gr-card gr-reticle gr-kpi">
+            <span class="gr-kpi-label">Salud Documental</span>
+            <span class="gr-kpi-val">88%</span>
+            <span class="gr-kpi-foot warn">2 artefactos &gt;90 días por revisar</span>
+          </div>
+        </section>
+
+        <!-- Tabla de Catálogo de Sistemas -->
+        <section class="gr-table-wrap">
+          <div class="gr-table-head">
+            <h2 class="gr-section-h2"><span class="gr-diamond"></span>Catálogo de Sistemas</h2>
+            <div class="filter-bar" id="catFilters">
+              <button class="f-chip on" data-f="all" type="button">Todos (6)</button>
+              <button class="f-chip" data-f="ok" type="button">Vigentes (4)</button>
+              <button class="f-chip" data-f="wip" type="button">En construcción (1)</button>
+              <button class="f-chip" data-f="old" type="button">Próximamente (1)</button>
+            </div>
+          </div>
+          <table class="gr-table">
+            <thead>
+              <tr>
+                <th>Código</th>
+                <th>Sistema</th>
+                <th>Dominio</th>
+                <th>Estado</th>
+                <th>Versión</th>
+                <th>Salud (C4 · Flujo · API · ADR)</th>
+                <th>Responsable</th>
+              </tr>
+            </thead>
+            <tbody id="sysBody">
+              <tr class="sys-row" data-st="ok" onclick="location.href='06-Vista-Sistema.dc.html'">
+                <td class="gr-mono"><strong>CK</strong></td>
+                <td><strong style="color:var(--text-primary);">Checkout 2.0</strong></td>
+                <td>Comercio</td>
+                <td><span class="gr-badge b-ok">Vigente</span></td>
+                <td class="gr-mono">v2.3</td>
+                <td><span class="gr-health"><span class="gr-health-track"><span class="gr-health-fill" style="width:100%;"></span></span><span class="gr-mono" style="font-size:11px; color:var(--crystal);">100%</span></span></td>
+                <td>Coordinación Arquitectura</td>
+              </tr>
+              <tr class="sys-row" data-st="ok" onclick="location.href='06-Vista-Sistema.dc.html'">
+                <td class="gr-mono"><strong>CS</strong></td>
+                <td><strong style="color:var(--text-primary);">Cuentas y Saldos</strong></td>
+                <td>Finanzas</td>
+                <td><span class="gr-badge b-ok">Vigente</span></td>
+                <td class="gr-mono">v4.1</td>
+                <td><span class="gr-health"><span class="gr-health-track"><span class="gr-health-fill" style="width:100%;"></span></span><span class="gr-mono" style="font-size:11px; color:var(--crystal);">100%</span></span></td>
+                <td>Arquitectura Financiera</td>
+              </tr>
+              <tr class="sys-row" data-st="ok" onclick="location.href='06-Vista-Sistema.dc.html'">
+                <td class="gr-mono"><strong>PG</strong></td>
+                <td><strong style="color:var(--text-primary);">Motor de Pagos</strong></td>
+                <td>Finanzas</td>
+                <td><span class="gr-badge b-ok">Vigente</span></td>
+                <td class="gr-mono">v2.0</td>
+                <td><span class="gr-health"><span class="gr-health-track"><span class="gr-health-fill" style="width:92%;"></span></span><span class="gr-mono" style="font-size:11px; color:var(--crystal);">92%</span></span></td>
+                <td>Equipo Pagos Core</td>
+              </tr>
+              <tr class="sys-row" data-st="ok" onclick="location.href='06-Vista-Sistema.dc.html'">
+                <td class="gr-mono"><strong>IN</strong></td>
+                <td><strong style="color:var(--text-primary);">Inventario Omnicanal</strong></td>
+                <td>Logística</td>
+                <td><span class="gr-badge b-ok">Vigente</span></td>
+                <td class="gr-mono">v1.8</td>
+                <td><span class="gr-health"><span class="gr-health-track"><span class="gr-health-fill mid" style="width:75%;"></span></span><span class="gr-mono" style="font-size:11px; color:var(--gilt-text);">75%</span></span></td>
+                <td>Plataforma Supply</td>
+              </tr>
+              <tr class="sys-row" data-st="wip" onclick="location.href='06-Vista-Sistema.dc.html'">
+                <td class="gr-mono"><strong>PV</strong></td>
+                <td><strong style="color:var(--text-primary);">Punto de Venta Móvil</strong></td>
+                <td>Comercio</td>
+                <td><span class="gr-badge b-wip">En construcción</span></td>
+                <td class="gr-mono">v0.9</td>
+                <td><span class="gr-health"><span class="gr-health-track"><span class="gr-health-fill mid" style="width:50%;"></span></span><span class="gr-mono" style="font-size:11px; color:var(--gilt-text);">50%</span></span></td>
+                <td>Tribe Experiencia Tienda</td>
+              </tr>
+              <tr class="sys-row" data-st="old" style="opacity:0.65;">
+                <td class="gr-mono">CD</td>
+                <td>Despacho CEDIS</td>
+                <td>Logística</td>
+                <td><span class="gr-badge b-old">Próximamente</span></td>
+                <td class="gr-mono">—</td>
+                <td><span class="gr-mono" style="font-size:11px; color:var(--text-disabled);">Q1 2027</span></td>
+                <td>Logística Nacional</td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+
+        <!-- Tabla de Cambios Recientes y Alerta >90 días -->
+        <section class="gr-table-wrap">
+          <div class="gr-table-head">
+            <h2 class="gr-section-h2"><span class="gr-diamond crim"></span>Cambios Recientes y Alertas de Vigencia</h2>
+            <a class="gr-btn" style="height:28px; font-size:12px;" href="07-Visor-Artefacto.dc.html">Abrir último flujo →</a>
+          </div>
+          <table class="gr-table">
+            <thead>
+              <tr><th>Artefacto</th><th>Sistema</th><th>Tipo</th><th>Versión</th><th>Fecha</th><th>Alerta</th></tr>
+            </thead>
+            <tbody>
+              <tr onclick="location.href='07-Visor-Artefacto.dc.html'" style="cursor:pointer;">
+                <td><strong>Flujo E2E: Cobro y Liquidación en Checkout 2.0 (6 láminas)</strong></td>
+                <td class="gr-mono">CK</td>
+                <td><span class="gr-badge b-ok">Flujo interactivo</span></td>
+                <td class="gr-mono">v2.3</td>
+                <td class="gr-mono">2026-11-27</td>
+                <td><span class="gr-badge b-ok">Vigente</span></td>
+              </tr>
+              <tr onclick="location.href='07-Visor-Artefacto.dc.html'" style="cursor:pointer;">
+                <td><strong>POST /checkout/v2/pagos — Contrato OpenAPI + Consumidores</strong></td>
+                <td class="gr-mono">CK</td>
+                <td><span class="gr-badge b-info">Contrato API</span></td>
+                <td class="gr-mono">v2.3</td>
+                <td class="gr-mono">2026-11-25</td>
+                <td><span class="gr-badge b-ok">Vigente</span></td>
+              </tr>
+              <tr onclick="location.href='07-Visor-Artefacto.dc.html'" style="cursor:pointer;">
+                <td><strong>ADR-014: Replicación asíncrona de saldos de Inventario</strong></td>
+                <td class="gr-mono">IN</td>
+                <td><span class="gr-badge b-wip">ADR Editorial</span></td>
+                <td class="gr-mono">v1.4</td>
+                <td class="gr-mono">2026-08-19</td>
+                <td><span class="gr-badge b-wip">Revisar · &gt;90 días</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+      </div>
+    </main>
+  </div>
+</x-dc>
+<script>
+document.querySelectorAll('#catFilters .f-chip').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    var f = btn.getAttribute('data-f');
+    document.querySelectorAll('#catFilters .f-chip').forEach(function (b) { b.classList.toggle('on', b === btn); });
+    document.querySelectorAll('#sysBody tr').forEach(function (tr) {
+      tr.style.display = (f === 'all' || tr.getAttribute('data-st') === f) ? '' : 'none';
+    });
+  });
+});
+</script>
+</body>
+</html>

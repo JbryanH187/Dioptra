@@ -13,6 +13,7 @@ import {
   svgEl,
   createUiIcon,
 } from './shared.js';
+import './dx-share-menu.js';
 
 const SVG_ALLOWED_TAGS = new Set([
   'svg', 'g', 'path', 'rect', 'circle', 'ellipse', 'line',
@@ -172,9 +173,15 @@ const diagramSheet = createSheet(`
     background: var(--color-surface-elevated);
     border: var(--border-width) solid var(--color-border-translucent);
     box-shadow: var(--shadow-inset), var(--shadow-floating);
-    opacity: 0.7;
+    opacity: 0.92;
     transition: opacity var(--motion-duration-normal) var(--motion-easing-standard),
                 border-color var(--motion-duration-fast) var(--motion-easing-standard);
+  }
+
+  [part="toolbar"] dx-share-menu {
+    margin-inline-start: 2px;
+    padding-inline-start: 3px;
+    border-inline-start: 1px solid var(--color-border-translucent);
   }
 
   :host(:hover) [part="toolbar"],
@@ -449,6 +456,21 @@ text.dg-node-label {
       transform: none;
     }
   }
+
+  @media print {
+    :host {
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    [part="toolbar"] {
+      display: none !important;
+    }
+    [part="viewport"] {
+      background-image: none !important;
+      box-shadow: none !important;
+      border: 1px solid var(--color-border, #C9C1B4) !important;
+    }
+  }
 `);
 
 function truncateLabel(str, maxChars = 22) {
@@ -557,6 +579,9 @@ export class DxDiagramBlock extends HTMLElement {
     this._svgEl = null;
     this._zoomReadout = null;
     this._mermaidSeq = 0;
+    this._lastMermaidCss = '';
+    this._shareCtx = null;
+    this._shareMenuEl = null;
     this._onThemeChange = () => {
       if (this._data?.kind === 'mermaid') this.render();
     };
@@ -588,6 +613,164 @@ export class DxDiagramBlock extends HTMLElement {
       this.setAttribute('kind', kind);
     }
     this.render();
+  }
+
+  get shareContext() {
+    return this._shareCtx;
+  }
+
+  set shareContext(val) {
+    this._shareCtx = val || null;
+    this._syncShareMenuContext();
+  }
+
+  getDiagramExporter() {
+    if (!this._svgEl) return null;
+    return {
+      getSvgString: () => this._buildStandaloneSvgString(),
+      renderPng: (scale = 2) => this._renderPng(scale)
+    };
+  }
+
+  _buildStandaloneSvgString() {
+    if (!this._svgEl) return '';
+    const pad = 24;
+    const bx = (this._baseBox?.x ?? 0) - pad;
+    const by = (this._baseBox?.y ?? 0) - pad;
+    const bw = Math.max(240, Math.ceil((this._baseBox?.w || 800) + pad * 2));
+    const bh = Math.max(160, Math.ceil((this._baseBox?.h || 360) + pad * 2));
+
+    const clone = this._svgEl.cloneNode(true);
+    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    clone.setAttribute('viewBox', `${bx} ${by} ${bw} ${bh}`);
+    clone.setAttribute('width', String(bw));
+    clone.setAttribute('height', String(bh));
+    clone.removeAttribute('part');
+    clone.removeAttribute('tabindex');
+
+    const cs = getComputedStyle(document.documentElement);
+    const tokenNames = [
+      '--color-surface-sunken',
+      '--color-surface-base',
+      '--color-surface-raised',
+      '--color-stone-steel',
+      '--color-ink',
+      '--color-text-primary',
+      '--color-text-soft',
+      '--color-copper',
+      '--color-copper-strong',
+      '--color-bronze',
+      '--color-sev-info',
+      '--color-sev-success',
+      '--color-sev-warning',
+      '--color-sev-error',
+      '--font-display',
+      '--font-sans',
+      '--font-mono'
+    ];
+    const tokenDecls = tokenNames
+      .map((k) => {
+        const v = cs.getPropertyValue(k).trim();
+        return v ? `${k}:${v};` : '';
+      })
+      .filter(Boolean)
+      .join('');
+
+    const bgColor = cs.getPropertyValue('--color-surface-sunken').trim() || '#0B1017';
+    const embeddedCss = [
+      `svg{${tokenDecls}background:${bgColor};}`,
+      `.dg-node rect,rect.dg-node{fill:var(--color-surface-raised,#172230);stroke:var(--color-ink,#06080C);stroke-width:2px;stroke-linejoin:round;}`,
+      `.dg-sev-info rect,rect.dg-sev-info{stroke:var(--color-sev-info,#A8B3C2);stroke-width:2px;}`,
+      `.dg-sev-success rect,rect.dg-sev-success{stroke:var(--color-sev-success,#3BA676);stroke-width:2px;}`,
+      `.dg-sev-warning rect,rect.dg-sev-warning{stroke:var(--color-sev-warning,#F4C430);stroke-width:2px;}`,
+      `.dg-sev-error rect,rect.dg-sev-error{stroke:var(--color-sev-error,#D94A38);stroke-width:2px;}`,
+      `.dg-node text,text.dg-node-label{fill:var(--color-text-primary,#F1E9D8);font-family:var(--font-display,Georgia,serif);font-size:13px;font-weight:500;}`,
+      `.dg-lifeline{stroke:var(--color-bronze,#C88A36);stroke-width:1.5px;stroke-dasharray:5 5;}`,
+      `.dg-edge,.dg-edge path,.dg-edge line{fill:none;stroke:var(--color-copper,#D96B27);stroke-width:2.4px;stroke-linecap:round;}`,
+      `.dg-arrow,.dg-arrow-active{fill:var(--color-copper,#D96B27);}`,
+      `.dg-label,text.dg-label{fill:var(--color-text-soft,#ADA390);font-family:var(--font-mono,monospace);font-size:11px;}`,
+      `.dg-label-bg{fill:var(--color-surface-base,#121A24);stroke:var(--color-ink,#06080C);stroke-width:1px;}`,
+      this._lastMermaidCss || ''
+    ].join('\n');
+
+    let defs = clone.querySelector('defs');
+    if (!defs) {
+      defs = svgEl('defs');
+      clone.insertBefore(defs, clone.firstChild);
+    }
+    const styleNode = svgEl('style', null, embeddedCss);
+    defs.insertBefore(styleNode, defs.firstChild);
+
+    const bgRect = svgEl('rect', {
+      x: String(bx),
+      y: String(by),
+      width: String(bw),
+      height: String(bh),
+      rx: '6',
+      fill: bgColor
+    });
+    if (defs.nextSibling) clone.insertBefore(bgRect, defs.nextSibling);
+    else clone.appendChild(bgRect);
+
+    return new XMLSerializer().serializeToString(clone);
+  }
+
+  _renderPng(scale = 2) {
+    const svgStr = this._buildStandaloneSvgString();
+    if (!svgStr) return Promise.reject(new Error('SVG vacío'));
+    const pad = 24;
+    const bw = Math.max(240, Math.ceil((this._baseBox?.w || 800) + pad * 2));
+    const bh = Math.max(160, Math.ceil((this._baseBox?.h || 360) + pad * 2));
+    const effScale = Math.min(3, Math.max(1, scale));
+    // Limitar dimensiones máximas de canvas a 4096px por lado
+    const maxDim = Math.max(bw * effScale, bh * effScale);
+    const ratio = maxDim > 4096 ? 4096 / maxDim : 1;
+    const outW = Math.round(bw * effScale * ratio);
+    const outH = Math.round(bh * effScale * ratio);
+
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = outW;
+          canvas.height = outH;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, outW, outH);
+          const dataUrl = canvas.toDataURL('image/png');
+          canvas.toBlob((blob) => resolve({ dataUrl, blob }), 'image/png');
+        } catch (err) {
+          reject(err);
+        }
+      };
+      img.onerror = () => reject(new Error('No se pudo rasterizar el SVG a PNG'));
+      // Usa data: URI (permitido explícitamente por MainCSP img-src 'self' data:)
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgStr);
+    });
+  }
+
+  _createToolbarShareMenu() {
+    const sm = document.createElement('dx-share-menu');
+    sm.setAttribute('icon-only', '');
+    sm.setAttribute('toolbar', '');
+    this._shareMenuEl = sm;
+    this._syncShareMenuContext();
+    return sm;
+  }
+
+  _syncShareMenuContext() {
+    if (!this._shareMenuEl) return;
+    const sc = this._shareCtx || {};
+    this._shareMenuEl.context = {
+      targetType: 'report',
+      scopeKind: 'diagram',
+      id: sc.reportId || '',
+      project: sc.project || '',
+      title: sc.title || sc.reportTitle || 'Diagrama',
+      blockPath: sc.blockPath || '',
+      onPrint: typeof sc.onIsolatedPrint === 'function' ? () => sc.onIsolatedPrint(this) : null,
+      diagramExporter: () => this.getDiagramExporter()
+    };
   }
 
   attributeChangedCallback(name, oldVal, newVal) {
@@ -1102,7 +1285,8 @@ export class DxDiagramBlock extends HTMLElement {
     btnIn.addEventListener('click', () => this._zoomBy(1.25));
     btnFit.addEventListener('click', () => this._resetViewBox());
 
-    const toolbar = el('div', { part: 'toolbar' }, btnOut, this._zoomReadout, btnIn, btnFit, btnExpand);
+    const shareBtn = this._createToolbarShareMenu();
+    const toolbar = el('div', { part: 'toolbar' }, btnOut, this._zoomReadout, btnIn, btnFit, btnExpand, shareBtn);
     const viewport = el('div', { part: 'viewport' }, built.svg);
     this._attachViewportInteractions(viewport, built.svg);
     this._applyViewBox();
@@ -1166,7 +1350,8 @@ export class DxDiagramBlock extends HTMLElement {
       const parsed = parseAndSanitizeMermaidSvg(result?.svg || '');
       if (!parsed) throw new Error('SVG Mermaid inválido');
 
-      this._mermaidThemeSheet.replaceSync(parsed.css || '');
+      this._lastMermaidCss = parsed.css || '';
+      this._mermaidThemeSheet.replaceSync(this._lastMermaidCss);
       const vbParts = (parsed.svg.getAttribute('viewBox') || '0 0 800 420')
         .trim()
         .split(/[\s,]+/)
@@ -1200,7 +1385,8 @@ export class DxDiagramBlock extends HTMLElement {
       btnIn.addEventListener('click', () => this._zoomBy(1.25));
       btnFit.addEventListener('click', () => this._resetViewBox());
 
-      const toolbar = el('div', { part: 'toolbar' }, btnOut, this._zoomReadout, btnIn, btnFit, btnExpand);
+      const shareBtn = this._createToolbarShareMenu();
+    const toolbar = el('div', { part: 'toolbar' }, btnOut, this._zoomReadout, btnIn, btnFit, btnExpand, shareBtn);
       const viewport = el('div', { part: 'viewport' }, built.svg);
       this._attachViewportInteractions(viewport, built.svg);
       this._applyViewBox();

@@ -234,6 +234,26 @@ const kpiSheet = createSheet(`
     }
     [part="value"] { text-shadow: none; }
   }
+
+  @media print {
+    [part="kpi"] {
+      filter: none !important;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    [part="kpi"]::before {
+      clip-path: none !important;
+      background: var(--color-surface-raised, #F8F6F1) !important;
+      box-shadow: none !important;
+      border: 1px solid var(--color-border, #C9C1B4) !important;
+      border-top: 3px solid var(--color-copper, #B4531A) !important;
+      border-radius: 4px !important;
+    }
+    [part="value"] {
+      text-shadow: none !important;
+      animation: none !important;
+    }
+  }
 `);
 
 function deltaTrendClass(delta) {

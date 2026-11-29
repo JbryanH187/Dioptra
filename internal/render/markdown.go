@@ -17,15 +17,16 @@ import (
 )
 
 var (
-	calloutTagRe = regexp.MustCompile(`(?i)^\[!(NOTE|INFO|TIP|SUCCESS|WARNING|CAUTION|IMPORTANT|ERROR|DANGER)\]\s*(.*)$`)
-	ownerTokenRe = regexp.MustCompile(`(?:^|\s)(@[A-Za-z0-9_.-]+)`)
-	sevTagRe     = regexp.MustCompile(`(?i)\[(info|success|warning|error)\]`)
-	refInlineRe  = regexp.MustCompile(`([A-Za-z0-9_./-]+\.[A-Za-z0-9_]+:\d+(?::\d+)?)`)
-	edgeLineRe   = regexp.MustCompile(`^\s*([A-Za-z0-9_.-]+)\s*(?:-->|->|=>)\s*([A-Za-z0-9_.-]+)(?:\s*:\s*(.+))?\s*$`)
-	nodeDeclRe   = regexp.MustCompile(`^\s*([A-Za-z0-9_.-]+)\s*:\s*"?([^"\n]+)"?\s*$`)
-	taskLineRe   = regexp.MustCompile(`^(\s*[-*+]\s+\[)([ xX])(\]\s+.*)$`)
-	fenceLineRe  = regexp.MustCompile(`^\s*(` + "```" + `|~~~)`)
-	numericValRe = regexp.MustCompile(`^[-+]?\d+(?:\.\d+)?%?$`)
+	calloutTagRe   = regexp.MustCompile(`(?i)^\[!(NOTE|INFO|TIP|SUCCESS|WARNING|CAUTION|IMPORTANT|ERROR|DANGER)\]\s*(.*)$`)
+	ownerTokenRe   = regexp.MustCompile(`(?:^|\s)(@[A-Za-z0-9_.-]+)`)
+	sevTagRe       = regexp.MustCompile(`(?i)\[(info|success|warning|error)\]`)
+	refInlineRe    = regexp.MustCompile(`([A-Za-z0-9_./-]+\.[A-Za-z][A-Za-z0-9_]*(?::\d+(?:[-–]\d+|:\d+)?|#L\d+(?:[-–]L?\d+)?))`)
+	refCellExactRe = regexp.MustCompile(`^[A-Za-z0-9_./-]+\.[A-Za-z][A-Za-z0-9_]*(?::\d+(?:[-–]\d+|:\d+)?|#L\d+(?:[-–]L?\d+)?)$`)
+	edgeLineRe     = regexp.MustCompile(`^\s*([A-Za-z0-9_.-]+)\s*(?:-->|->|=>)\s*([A-Za-z0-9_.-]+)(?:\s*:\s*(.+))?\s*$`)
+	nodeDeclRe     = regexp.MustCompile(`^\s*([A-Za-z0-9_.-]+)\s*:\s*"?([^"\n]+)"?\s*$`)
+	taskLineRe     = regexp.MustCompile(`^(\s*[-*+]\s+\[)([ xX])(\]\s+.*)$`)
+	fenceLineRe    = regexp.MustCompile(`^\s*(` + "```" + `|~~~)`)
+	numericValRe   = regexp.MustCompile(`^[-+]?\d+(?:\.\d+)?%?$`)
 )
 
 // FrontmatterMeta contiene metadatos opcionales extraídos del encabezado de un .md.
@@ -374,6 +375,17 @@ func convertTableNode(tbl *east.Table, source []byte) map[string]any {
 	}
 }
 
+func isExactSingleRefCell(raw string) bool {
+	s := strings.TrimSpace(raw)
+	if strings.HasPrefix(s, "`") && strings.HasSuffix(s, "`") && len(s) >= 2 {
+		s = strings.TrimSpace(s[1 : len(s)-1])
+	}
+	if s == "" || strings.ContainsRune(s, '`') || strings.Contains(s, "..") || strings.HasPrefix(s, "/") {
+		return false
+	}
+	return refCellExactRe.MatchString(s)
+}
+
 func inferColumnType(rows [][]string, colIdx int) string {
 	if len(rows) == 0 {
 		return "text"
@@ -387,7 +399,8 @@ func inferColumnType(rows [][]string, colIdx int) string {
 		if colIdx >= len(r) {
 			continue
 		}
-		v := strings.TrimSpace(strings.Trim(r[colIdx], "`"))
+		rawCell := strings.TrimSpace(r[colIdx])
+		v := strings.TrimSpace(strings.Trim(rawCell, "`"))
 		if v == "" {
 			continue
 		}
@@ -399,7 +412,7 @@ func inferColumnType(rows [][]string, colIdx int) string {
 		if !numericValRe.MatchString(strings.ReplaceAll(v, ",", "")) {
 			allNum = false
 		}
-		if !refInlineRe.MatchString(v) {
+		if !isExactSingleRefCell(rawCell) {
 			allRef = false
 		}
 	}

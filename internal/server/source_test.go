@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -22,6 +23,7 @@ const srcTestHost = "127.0.0.1:7474"
 
 type sourceFixture struct {
 	srv     *server.AppServer
+	st      *store.Store
 	base    string
 	reports string
 	root    string
@@ -43,6 +45,7 @@ func newSourceFixture(t *testing.T, register bool) *sourceFixture {
 	t.Cleanup(func() { _ = st.Close() })
 	f := &sourceFixture{
 		srv:     server.New(server.Options{Store: st, BaseURL: "http://" + srcTestHost, LayoutCfg: layoutagent.Config{}}),
+		st:      st,
 		base:    base,
 		reports: reports,
 		root:    root,
@@ -297,4 +300,60 @@ func TestSource_MissingParamsAndNotFound(t *testing.T) {
 	expectErr(t, rec, body, http.StatusBadRequest, "invalid_line")
 	rec, body = f.do(t, srcReq{path: "a.go", context: "-1"})
 	expectErr(t, rec, body, http.StatusBadRequest, "invalid_context")
+}
+
+func TestSource_ResolvesAliasParentSubteamAndCanvasRepoFallback(t *testing.T) {
+	f := newSourceFixture(t, false)
+	f.register(t, "genius-code-cli", f.root)
+	f.write(t, "src/core/context-manager.js", numberedLines(260))
+	ctx := context.Background()
+
+	// 1. Alias -> clave canónica en roots.json
+	if _, err := f.st.SetProjectAlias(ctx, "genius-shell", "genius-code-cli"); err != nil {
+		t.Fatalf("SetProjectAlias: %v", err)
+	}
+	rec, body := f.do(t, srcReq{project: "genius-shell", path: "src/core/context-manager.js", line: "200", context: "30"})
+	if rec.Code != http.StatusOK || body["startLine"].(float64) != 170 || body["endLine"].(float64) != 230 {
+		t.Fatalf("alias debía resolver raíz de genius-code-cli: code=%d body=%v", rec.Code, body)
+	}
+
+	// 2. Sub-equipo agrupado -> workspace padre en roots.json
+	if _, err := f.st.SetWorkspaceGroup(ctx, "genius-code-cli-mejoras-tui-rendimiento", "genius-code-cli", "mejoras-tui"); err != nil {
+		t.Fatalf("SetWorkspaceGroup: %v", err)
+	}
+	recSub, bodySub := f.do(t, srcReq{
+		project: "genius-code-cli-mejoras-tui-rendimiento",
+		path:    "src/core/context-manager.js",
+		line:    "200",
+		context: "30",
+	})
+	if recSub.Code != http.StatusOK || bodySub["path"] != "src/core/context-manager.js" {
+		t.Fatalf("sub-equipo debía heredar raíz de genius-code-cli: code=%d body=%v", recSub.Code, bodySub)
+	}
+
+	// 3. Respaldo acotado a repo Git padre de un DesignCanvas registrado explícitamente
+	repoDir := filepath.Join(f.base, "canvas-repo")
+	canvasDir := filepath.Join(repoDir, "design", "ux-v1")
+	if err := os.MkdirAll(filepath.Join(repoDir, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(repoDir, "src"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repoDir, "src", "app.js"), numberedLines(40), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(canvasDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(canvasDir, "canvas.json"), []byte(`{"title":"UX"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.st.UpsertDesignCanvas(ctx, "ux-only-proj", "ux-v1", "UX v1", canvasDir, "canvas.json"); err != nil {
+		t.Fatalf("UpsertDesignCanvas: %v", err)
+	}
+	recCanvas, _ := f.do(t, srcReq{project: "ux-only-proj", path: "src/app.js", line: "10"})
+	if recCanvas.Code != http.StatusOK {
+		t.Fatalf("esperaba 200 OK resolviendo repo padre del lienzo registrado, obtuvo %d: %s", recCanvas.Code, recCanvas.Body.String())
+	}
 }

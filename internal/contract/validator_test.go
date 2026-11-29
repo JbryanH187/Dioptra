@@ -191,3 +191,38 @@ func TestValidateAndNormalize_ControlledToleranceSteps1To3(t *testing.T) {
 		t.Fatalf("esperaba hijo aplanado 'prose' en nivel 3, obtuvo %+v", lvl3Children)
 	}
 }
+
+func TestValidateCanvas8MiBLimitAndCompactDegrade(t *testing.T) {
+	twoMiB := "<div>" + strings.Repeat("A", 2*1024*1024) + "</div>"
+	over8MiB := "<div>" + strings.Repeat("B", MaxCanvasHTMLBytes+1024) + "</div>"
+
+	root := map[string]any{
+		"v": 1,
+		"report": map[string]any{
+			"title":   "Canvas Limits",
+			"project": "dioptra-test",
+			"blocks": []any{
+				map[string]any{"t": "canvas", "html": twoMiB, "h": 680},
+				map[string]any{"t": "canvas", "html": over8MiB, "h": 680},
+			},
+		},
+	}
+
+	env, warnings, err := ValidateAndNormalizeMap(root)
+	if err != nil {
+		t.Fatalf("ValidateAndNormalizeMap: %v", err)
+	}
+	if env.Report.Blocks[0]["t"] != "canvas" {
+		t.Fatalf("canvas de 2 MiB debía aceptarse sin degradar, obtuvo: %v", env.Report.Blocks[0]["t"])
+	}
+	if env.Report.Blocks[1]["t"] != "code" {
+		t.Fatalf("canvas > 8 MiB debía degradarse a code, obtuvo: %v", env.Report.Blocks[1]["t"])
+	}
+	src := env.Report.Blocks[1]["src"].(string)
+	if len(src) > 4096 || !strings.Contains(src, "canvas_register") {
+		t.Fatalf("degradación > 8 MiB debía emitir resumen compacto (<4KB) con guía canvas_register, len=%d", len(src))
+	}
+	if len(warnings) != 1 || !strings.Contains(warnings[0].Reason, "8 MiB") {
+		t.Fatalf("warnings inesperadas: %+v", warnings)
+	}
+}

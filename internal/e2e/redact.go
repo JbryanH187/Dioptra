@@ -189,6 +189,12 @@ func Truncate(s string, n int) string {
 	return s[:cut] + "\n… [recortado]"
 }
 
+// RedactText aplica Redactor.Text sobre una cadena arbitraria sin límite de longitud.
+func RedactText(s string) string {
+	var r Redactor
+	return r.Text(s)
+}
+
 // Step enmascara todos los campos de texto de un paso.
 func (r *Redactor) Step(st Step) Step {
 	st.URL = r.Text(st.URL)

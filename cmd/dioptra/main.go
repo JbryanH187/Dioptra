@@ -59,6 +59,8 @@ func main() {
 		err = runDB(os.Args[2:])
 	case "roots":
 		err = runRoots(os.Args[2:])
+	case "publishers":
+		err = runPublishers(os.Args[2:])
 	case "-v", "--version", "version":
 		fmt.Fprintf(os.Stdout, "dioptra %s\n", Version)
 		return
@@ -91,6 +93,7 @@ func printUsage(out *os.File) {
 	fmt.Fprintln(out, "  dioptra stats  [--dir ~/.dioptra/reports]")
 	fmt.Fprintln(out, "  dioptra db check|backup|reindex|alias list|set <alias> <canónica>|remove <alias> [--dir ~/.dioptra/reports]")
 	fmt.Fprintln(out, "  dioptra roots list|set <proyecto> <ruta>|remove <proyecto> [--dir ~/.dioptra/reports]")
+	fmt.Fprintln(out, "  dioptra publishers list|init|test <id> [--dir ~/.dioptra/reports]")
 	fmt.Fprintln(out, "")
 	fmt.Fprintln(out, "Flujo MCP sin credenciales: el agente anfitrión llama get_layout_contract y envía blocks_override.")
 	fmt.Fprintln(out, "Sintetizador local opcional para `render`: DIOPTRA_LAYOUT_CLI=\"claude -p\" (CLI autenticada que lee stdin)")

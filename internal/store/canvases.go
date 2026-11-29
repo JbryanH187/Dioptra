@@ -29,21 +29,21 @@ type DesignCanvas struct {
 // CanvasAnnotation representa un comentario visual (Pin, Caja o Marcador) dejado sobre
 // una pantalla del lienzo con coordenadas normalizadas 0..1 y contexto DOM opcional.
 type CanvasAnnotation struct {
-	ID             string          `json:"id"`
-	ProjectKey     string          `json:"projectKey"`
-	CanvasID       string          `json:"canvasId"`
-	PageID         string          `json:"pageId,omitempty"`
-	BoardFile      string          `json:"boardFile"`
-	Kind           string          `json:"kind"` // pin | box | highlight
-	Geometry       json.RawMessage `json:"geometry"`
-	TargetSelector string          `json:"targetSelector,omitempty"`
-	TargetText     string          `json:"targetText,omitempty"`
-	Comment        string          `json:"comment"`
-	Author         string          `json:"author"`
-	Status         string          `json:"status"` // open | applied | resolved
-	ResolutionNote string          `json:"resolutionNote,omitempty"`
-	CreatedAt      string          `json:"createdAt"`
-	UpdatedAt      string          `json:"updatedAt"`
+	ID             string         `json:"id"`
+	ProjectKey     string         `json:"projectKey"`
+	CanvasID       string         `json:"canvasId"`
+	PageID         string         `json:"pageId,omitempty"`
+	BoardFile      string         `json:"boardFile"`
+	Kind           string         `json:"kind"` // pin | box | highlight
+	Geometry       map[string]any `json:"geometry"`
+	TargetSelector string         `json:"targetSelector,omitempty"`
+	TargetText     string         `json:"targetText,omitempty"`
+	Comment        string         `json:"comment"`
+	Author         string         `json:"author"`
+	Status         string         `json:"status"` // open | applied | resolved
+	ResolutionNote string         `json:"resolutionNote,omitempty"`
+	CreatedAt      string         `json:"createdAt"`
+	UpdatedAt      string         `json:"updatedAt"`
 }
 
 var (
@@ -59,6 +59,32 @@ func randomHexID(prefix string) string {
 	var b [6]byte
 	_, _ = rand.Read(b[:])
 	return prefix + hex.EncodeToString(b[:])
+}
+
+func normalizeGeometryMap(in map[string]any) (map[string]any, string, error) {
+	if len(in) == 0 {
+		return map[string]any{}, "{}", nil
+	}
+	raw, err := json.Marshal(in)
+	if err != nil || len(raw) > 64*1024 {
+		return nil, "", errors.New("geometry JSON inválido o demasiado grande")
+	}
+	out := map[string]any{}
+	if err := json.Unmarshal(raw, &out); err != nil || out == nil {
+		return nil, "", errors.New("geometry JSON inválido o demasiado grande")
+	}
+	return out, string(raw), nil
+}
+
+func parseGeometryMap(raw string) map[string]any {
+	out := map[string]any{}
+	if strings.TrimSpace(raw) == "" {
+		return out
+	}
+	if err := json.Unmarshal([]byte(raw), &out); err != nil || out == nil {
+		return map[string]any{}
+	}
+	return out
 }
 
 // UpsertDesignCanvas registra o actualiza un lienzo local opt-in validando que dir_path
@@ -244,12 +270,9 @@ func (s *Store) CreateCanvasAnnotation(ctx context.Context, ann CanvasAnnotation
 	if len([]rune(comment)) > 2000 {
 		return nil, errors.New("el comentario excede 2000 caracteres")
 	}
-	geomStr := strings.TrimSpace(string(ann.Geometry))
-	if geomStr == "" {
-		geomStr = "{}"
-	}
-	if !json.Valid([]byte(geomStr)) || len(geomStr) > 64*1024 {
-		return nil, errors.New("geometry JSON inválido o demasiado grande")
+	geomMap, geomStr, err := normalizeGeometryMap(ann.Geometry)
+	if err != nil {
+		return nil, err
 	}
 	author := strings.TrimSpace(ann.Author)
 	if author == "" {
@@ -265,7 +288,7 @@ func (s *Store) CreateCanvasAnnotation(ctx context.Context, ann CanvasAnnotation
 		PageID:         strings.TrimSpace(ann.PageID),
 		BoardFile:      boardFile,
 		Kind:           kind,
-		Geometry:       json.RawMessage(geomStr),
+		Geometry:       geomMap,
 		TargetSelector: strings.TrimSpace(ann.TargetSelector),
 		TargetText:     strings.TrimSpace(ann.TargetText),
 		Comment:        comment,
@@ -347,7 +370,7 @@ func (s *Store) ListCanvasAnnotations(ctx context.Context, project, canvasID, st
 			&a.TargetSelector, &a.TargetText, &a.Comment, &a.Author, &a.Status, &a.ResolutionNote, &a.CreatedAt, &a.UpdatedAt); err != nil {
 			return nil, err
 		}
-		a.Geometry = json.RawMessage(geom)
+		a.Geometry = parseGeometryMap(geom)
 		out = append(out, a)
 	}
 	return out, rows.Err()
@@ -378,7 +401,7 @@ func (s *Store) UpdateCanvasAnnotation(ctx context.Context, project, canvasID, a
 	if err != nil {
 		return nil, err
 	}
-	a.Geometry = json.RawMessage(geom)
+	a.Geometry = parseGeometryMap(geom)
 
 	if st := strings.ToLower(strings.TrimSpace(status)); st != "" {
 		if !validAnnotationStatuses[st] {

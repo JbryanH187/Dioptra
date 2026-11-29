@@ -160,3 +160,26 @@ func TestParseUnifiedDiff_KindsLineNumbersAndHighlight(t *testing.T) {
 		t.Fatalf("las líneas de un .go deben resaltarse con el lexer de Go: %+v", rows[4].Tokens)
 	}
 }
+
+func TestInferColumnType_SingleRefWithRangesVsCompoundMultiRefCells(t *testing.T) {
+	md := `# Trazabilidad
+| ID | Ubicación Única | Ubicación Compuesta |
+| :--- | :--- | :--- |
+| B-01 | ` + "`src/core/context-manager.js:172-228`" + ` | ` + "`src/core/context-manager.js:172-228` (poda); `src/core/native-engine.js:256-266`" + ` |
+| B-02 | src/model/gateway.js#L384-L445 | src/ui/term.js:101, src/ui/split-rail.js [NEW] |
+`
+	env, warnings, err := ConvertMarkdownToEnvelope(context.Background(), "", "genius-code-cli", "2026-11-26T00:00:00Z", md)
+	if err != nil || len(warnings) != 0 {
+		t.Fatalf("ConvertMarkdownToEnvelope: err=%v warnings=%+v", err, warnings)
+	}
+	if len(env.Report.Blocks) != 1 || env.Report.Blocks[0]["t"] != "table" {
+		t.Fatalf("esperaba 1 bloque table, obtuvo %+v", env.Report.Blocks)
+	}
+	cols := env.Report.Blocks[0]["cols"].([]map[string]any)
+	if cols[1]["type"] != "ref" {
+		t.Fatalf("columna de referencia única con rango/backticks debía ser 'ref', obtuvo %v", cols[1]["type"])
+	}
+	if cols[2]["type"] != "text" {
+		t.Fatalf("columna compuesta con múltiples referencias y prosa debía mantenerse 'text', obtuvo %v", cols[2]["type"])
+	}
+}

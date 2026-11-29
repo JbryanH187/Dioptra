@@ -1,0 +1,41 @@
+{
+  "destinations": [
+    {
+      "id": "drive-desktop",
+      "label": "Google Drive Desktop (Carpeta Sincronizada)",
+      "kind": "folder",
+      "enabled": true,
+      "defaultFormat": "pptx",
+      "dir": "~/Google Drive/Mi unidad/Dioptra",
+      "subpathTemplate": "{project}/{YYYY}-{MM}"
+    },
+    {
+      "id": "slides-appscript",
+      "label": "Google Slides (Apps Script Webhook)",
+      "kind": "webhook",
+      "enabled": false,
+      "defaultFormat": "pptx",
+      "url": "https://script.google.com/macros/s/REEMPLAZAR_DEPLOYMENT_ID/exec",
+      "secretEnv": "DIOPTRA_WEBHOOK_SECRET",
+      "allowInternal": false,
+      "headers": {}
+    },
+    {
+      "id": "confluence-attach",
+      "label": "Confluence (Adjuntar Deck .pptx)",
+      "kind": "command",
+      "enabled": false,
+      "defaultFormat": "pptx",
+      "program": "node",
+      "args": [
+        "integrations/publishers/confluence-attach.mjs",
+        "--file",
+        "{file}",
+        "--project",
+        "{project}",
+        "--title",
+        "{title}"
+      ]
+    }
+  ]
+}
