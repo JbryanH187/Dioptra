@@ -121,6 +121,75 @@ var schemaMigrations = []schemaMigration{
 				ON reports(COALESCE(NULLIF(updated_at, ''), ts) DESC, ts DESC);`)
 		return err
 	}},
+	{9, "lienzo estilo gentle_design: intent/resolución/partes en canvas_annotations, tabla canvas_handoffs, chosen_board y asset_key", func(tx *sql.Tx) error {
+		cols := []struct{ table, col, ddl string }{
+			{"canvas_annotations", "intent", `ALTER TABLE canvas_annotations ADD COLUMN intent TEXT NOT NULL DEFAULT 'change'`},
+			{"canvas_annotations", "resolved_at", `ALTER TABLE canvas_annotations ADD COLUMN resolved_at TEXT NOT NULL DEFAULT ''`},
+			{"canvas_annotations", "resolved_by", `ALTER TABLE canvas_annotations ADD COLUMN resolved_by TEXT NOT NULL DEFAULT ''`},
+			{"canvas_annotations", "part_id", `ALTER TABLE canvas_annotations ADD COLUMN part_id TEXT NOT NULL DEFAULT ''`},
+			{"design_canvases", "chosen_board", `ALTER TABLE design_canvases ADD COLUMN chosen_board TEXT NOT NULL DEFAULT ''`},
+			{"design_canvases", "asset_key", `ALTER TABLE design_canvases ADD COLUMN asset_key TEXT NOT NULL DEFAULT ''`},
+		}
+		for _, c := range cols {
+			if err := ensureTableColumn(tx, c.table, c.col, c.ddl); err != nil {
+				return err
+			}
+		}
+		// Backfill (solo UPDATE de valores vacíos): las anotaciones ya aplicadas/resueltas toman
+		// su updated_at como resolved_at, y cada lienzo recibe una clave aleatoria para sus assets.
+		_, err := tx.Exec(`
+			UPDATE canvas_annotations SET resolved_at = updated_at
+				WHERE status IN ('applied', 'resolved') AND resolved_at = '';
+			UPDATE design_canvases SET asset_key = lower(hex(randomblob(16))) WHERE asset_key = '';
+			CREATE UNIQUE INDEX IF NOT EXISTS idx_design_canvases_asset_key
+				ON design_canvases(asset_key) WHERE asset_key <> '';
+			CREATE TABLE IF NOT EXISTS canvas_handoffs (
+				project_key    TEXT NOT NULL,
+				canvas_id      TEXT NOT NULL,
+				board_file     TEXT NOT NULL,
+				part_id        TEXT NOT NULL DEFAULT '',
+				status         TEXT NOT NULL,
+				note           TEXT NOT NULL DEFAULT '',
+				preview_url    TEXT NOT NULL DEFAULT '',
+				sent_at        TEXT NOT NULL,
+				started_at     TEXT,
+				implemented_at TEXT,
+				updated_at     TEXT NOT NULL,
+				PRIMARY KEY (project_key, canvas_id, board_file, part_id)
+			);`)
+		return err
+	}},
+}
+
+// ensureTableColumn agrega una columna solo si la tabla aún no la tiene (migraciones idempotentes).
+func ensureTableColumn(q dbExec, table, colName, ddl string) error {
+	rows, err := q.Query(`PRAGMA table_info(` + table + `)`)
+	if err != nil {
+		return fmt.Errorf("inspeccionando columnas de %s: %w", table, err)
+	}
+	want := strings.ToLower(colName)
+	found := false
+	for rows.Next() {
+		var cid int
+		var name, colType string
+		var notNull, pk int
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &colType, &notNull, &dflt, &pk); err == nil && strings.ToLower(name) == want {
+			found = true
+		}
+	}
+	err = rows.Err()
+	_ = rows.Close()
+	if err != nil {
+		return fmt.Errorf("inspeccionando columnas de %s: %w", table, err)
+	}
+	if found {
+		return nil
+	}
+	if _, err := q.Exec(ddl); err != nil {
+		return fmt.Errorf("migrando columna %s.%s: %w", table, colName, err)
+	}
+	return nil
 }
 
 // LatestSchemaVersion es la versión de esquema que deja Open tras migrar.

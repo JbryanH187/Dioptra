@@ -76,12 +76,22 @@ func (s *AppServer) registerCanvasRoutes() {
 	s.mux.HandleFunc("GET /api/canvases/{project}/{canvasId}/manifest", s.handleCanvasManifest)
 	s.mux.HandleFunc("GET /api/canvases/{project}/{canvasId}/annotations", s.handleListCanvasAnnotations)
 	s.mux.HandleFunc("POST /api/canvases/{project}/{canvasId}/annotations", s.handleCreateCanvasAnnotation)
+	s.mux.HandleFunc("POST /api/canvases/{project}/{canvasId}/annotations/resolve", s.handleResolveCanvasAnnotations)
 	s.mux.HandleFunc("PATCH /api/canvases/{project}/{canvasId}/annotations/{annId}", s.handleUpdateCanvasAnnotation)
 	s.mux.HandleFunc("DELETE /api/canvases/{project}/{canvasId}/annotations/{annId}", s.handleDeleteCanvasAnnotation)
+	s.mux.HandleFunc("GET /api/canvases/{project}/{canvasId}/handoffs", s.handleListCanvasHandoffs)
+	s.mux.HandleFunc("PUT /api/canvases/{project}/{canvasId}/handoffs", s.handlePutCanvasHandoff)
 	s.mux.HandleFunc("GET /canvases/{project}/{canvasId}/{file...}", s.handleServeCanvasAsset)
+	s.mux.HandleFunc("GET /canvas-assets/{assetKey}/{file...}", s.handleServeCanvasAssetByKey)
 }
 
 // --- Implementación mcpserver.CanvasBackend ---
+
+var (
+	_ mcpserver.CanvasBackend        = (*AppServer)(nil)
+	_ mcpserver.CanvasHandoffBackend = (*AppServer)(nil)
+	_ mcpserver.CanvasHandoffBackend = (*mcpserver.HTTPBridgeBackend)(nil)
+)
 
 func (s *AppServer) CanvasRegister(ctx context.Context, in mcpserver.CanvasRegisterInput) (*mcpserver.CanvasRegisterOutput, error) {
 	c, err := s.store.UpsertDesignCanvas(ctx, in.Project, in.CanvasID, in.Title, in.DirPath, in.EntryJSON)
@@ -124,7 +134,11 @@ func (s *AppServer) CanvasGetFeedback(ctx context.Context, in mcpserver.CanvasFe
 	if canvasID == "_" {
 		canvasID = ""
 	}
-	list, err := s.store.ListCanvasAnnotations(ctx, in.Project, canvasID, status, in.BoardFile)
+	list, err := s.store.ListCanvasAnnotationsFiltered(ctx, in.Project, canvasID, store.CanvasAnnotationFilter{
+		Status:    status,
+		BoardFile: in.BoardFile,
+		Intent:    in.Intent,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -142,21 +156,57 @@ func (s *AppServer) CanvasResolveFeedback(ctx context.Context, in mcpserver.Canv
 	if status == "" {
 		status = "applied"
 	}
-	ann, err := s.store.UpdateCanvasAnnotation(ctx, in.Project, in.CanvasID, in.AnnotationID, status, "", in.Note)
+	resolvedBy := strings.TrimSpace(in.ResolvedBy)
+	if resolvedBy == "" {
+		resolvedBy = "agente"
+	}
+	ids := in.AllIDs()
+	updated, unknown, err := s.store.ResolveCanvasAnnotations(ctx, in.Project, in.CanvasID, ids, status, in.Note, resolvedBy)
 	if err != nil {
 		return nil, err
 	}
-	s.hub.Broadcast("canvas_annotations_updated", map[string]any{
-		"project":   ann.ProjectKey,
-		"canvasId":  ann.CanvasID,
-		"boardFile": ann.BoardFile,
-		"id":        ann.ID,
-		"status":    ann.Status,
-	})
+	if len(updated) == 0 {
+		return nil, fmt.Errorf("anotaciones no encontradas: %s: %w", strings.Join(unknown, ", "), sql.ErrNoRows)
+	}
+	for _, ann := range updated {
+		s.hub.Broadcast("canvas_annotations_updated", map[string]any{
+			"project":   ann.ProjectKey,
+			"canvasId":  ann.CanvasID,
+			"boardFile": ann.BoardFile,
+			"id":        ann.ID,
+			"status":    ann.Status,
+		})
+	}
 	return &mcpserver.CanvasResolveOutput{
-		OK:         true,
-		Annotation: *ann,
+		OK:          true,
+		Count:       len(updated),
+		Annotation:  updated[0],
+		Annotations: updated,
+		Unknown:     unknown,
 	}, nil
+}
+
+// CanvasHandoff registra el estado de entrega de una pantalla y lo emite por SSE.
+func (s *AppServer) CanvasHandoff(ctx context.Context, in mcpserver.CanvasHandoffInput) (*mcpserver.CanvasHandoffOutput, error) {
+	h, err := s.store.SetCanvasHandoff(ctx, in.Project, in.CanvasID, store.CanvasHandoffInput{
+		BoardFile:  in.BoardFile,
+		Status:     in.Status,
+		Note:       in.Note,
+		PreviewURL: in.PreviewURL,
+		PartID:     in.PartID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.hub.Broadcast("canvas_handoff_updated", map[string]any{
+		"project":    h.ProjectKey,
+		"canvasId":   h.CanvasID,
+		"boardFile":  h.BoardFile,
+		"partId":     h.PartID,
+		"status":     h.Status,
+		"previewUrl": h.PreviewURL,
+	})
+	return &mcpserver.CanvasHandoffOutput{OK: true, Handoff: *h}, nil
 }
 
 func formatAnnotationsSummary(list []store.CanvasAnnotation) string {
@@ -176,8 +226,15 @@ func formatAnnotationsSummary(list []store.CanvasAnnotation) string {
 		if err != nil || len(geomRaw) == 0 {
 			geomRaw = []byte("{}")
 		}
-		fmt.Fprintf(&b, "- [%s · %s · %s · %s]%s geom=%s — %s",
-			a.ID, a.BoardFile, a.Kind, a.Status, target, string(geomRaw), a.Comment)
+		intent := a.Intent
+		if intent == "" {
+			intent = "change"
+		}
+		fmt.Fprintf(&b, "- [%s · %s · %s · %s · %s]%s geom=%s — %s",
+			a.ID, a.BoardFile, intent, a.Kind, a.Status, target, string(geomRaw), a.Comment)
+		if a.ResolutionNote != "" {
+			fmt.Fprintf(&b, " (nota: %s)", a.ResolutionNote)
+		}
 	}
 	return b.String()
 }
@@ -236,9 +293,19 @@ func (s *AppServer) handleCanvasManifest(w http.ResponseWriter, r *http.Request)
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 		return
 	}
+	handoffs, err := s.store.ListCanvasHandoffs(r.Context(), c.ProjectKey, c.CanvasID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		return
+	}
 	// Directorio base relativo donde viven las pantallas *.dc.html respecto a dir_path (p. ej. "project/").
+	// Las pantallas se sirven bajo /canvas-assets/{clave aleatoria}/: solo quien lee este
+	// manifiesto (la UI del mismo origen) conoce la ruta que recibe ACAO: null.
 	assetDir := path.Dir(strings.ReplaceAll(c.EntryJSON, `\`, "/"))
 	baseHref := fmt.Sprintf("/canvases/%s/%s/", url.PathEscape(c.ProjectKey), url.PathEscape(c.CanvasID))
+	if c.AssetKey != "" {
+		baseHref = "/canvas-assets/" + c.AssetKey + "/"
+	}
 	if assetDir != "." && assetDir != "" && assetDir != "/" {
 		baseHref += strings.Trim(assetDir, "/") + "/"
 	}
@@ -246,8 +313,90 @@ func (s *AppServer) handleCanvasManifest(w http.ResponseWriter, r *http.Request)
 		"canvas":      c,
 		"manifest":    manifest,
 		"annotations": annotations,
+		"handoffs":    handoffs,
 		"baseHref":    baseHref,
 	})
+}
+
+func writeCanvasStoreError(w http.ResponseWriter, err error) {
+	if errors.Is(err, sql.ErrNoRows) {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+}
+
+func (s *AppServer) handleResolveCanvasAnnotations(w http.ResponseWriter, r *http.Request) {
+	var payload struct {
+		IDs        []string `json:"ids"`
+		Status     string   `json:"status"`
+		Note       string   `json:"note"`
+		ResolvedBy string   `json:"resolvedBy"`
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256*1024))
+	if err := dec.Decode(&payload); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": fmt.Sprintf("JSON inválido: %v", err)})
+		return
+	}
+	resolvedBy := strings.TrimSpace(payload.ResolvedBy)
+	if resolvedBy == "" {
+		resolvedBy = "usuario"
+	}
+	out, err := s.CanvasResolveFeedback(r.Context(), mcpserver.CanvasResolveInput{
+		Project:    r.PathValue("project"),
+		CanvasID:   r.PathValue("canvasId"),
+		IDs:        payload.IDs,
+		Status:     payload.Status,
+		Note:       payload.Note,
+		ResolvedBy: resolvedBy,
+	})
+	if err != nil {
+		writeCanvasStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *AppServer) handleListCanvasHandoffs(w http.ResponseWriter, r *http.Request) {
+	list, err := s.store.ListCanvasHandoffs(r.Context(), r.PathValue("project"), r.PathValue("canvasId"))
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			writeJSON(w, http.StatusNotFound, map[string]any{"error": "lienzo no encontrado"})
+			return
+		}
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"count": len(list), "handoffs": list})
+}
+
+func (s *AppServer) handlePutCanvasHandoff(w http.ResponseWriter, r *http.Request) {
+	var payload struct {
+		BoardFile  string `json:"board_file"`
+		Status     string `json:"status"`
+		Note       string `json:"note"`
+		PreviewURL string `json:"preview_url"`
+		PartID     string `json:"part_id"`
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024))
+	if err := dec.Decode(&payload); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": fmt.Sprintf("JSON inválido: %v", err)})
+		return
+	}
+	out, err := s.CanvasHandoff(r.Context(), mcpserver.CanvasHandoffInput{
+		Project:    r.PathValue("project"),
+		CanvasID:   r.PathValue("canvasId"),
+		BoardFile:  payload.BoardFile,
+		Status:     payload.Status,
+		Note:       payload.Note,
+		PreviewURL: payload.PreviewURL,
+		PartID:     payload.PartID,
+	})
+	if err != nil {
+		writeCanvasStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *AppServer) handleListCanvasAnnotations(w http.ResponseWriter, r *http.Request) {
@@ -256,8 +405,13 @@ func (s *AppServer) handleListCanvasAnnotations(w http.ResponseWriter, r *http.R
 		CanvasID:  r.PathValue("canvasId"),
 		Status:    r.URL.Query().Get("status"),
 		BoardFile: r.URL.Query().Get("board"),
+		Intent:    r.URL.Query().Get("intent"),
 	})
 	if err != nil {
+		if strings.Contains(err.Error(), "intent inválido") {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return
+		}
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 		return
 	}
@@ -274,6 +428,8 @@ func (s *AppServer) handleCreateCanvasAnnotation(w http.ResponseWriter, r *http.
 		TargetText     string         `json:"targetText"`
 		Comment        string         `json:"comment"`
 		Author         string         `json:"author"`
+		Intent         string         `json:"intent"`
+		PartID         string         `json:"partId"`
 	}
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 128*1024))
 	if err := dec.Decode(&payload); err != nil {
@@ -291,6 +447,8 @@ func (s *AppServer) handleCreateCanvasAnnotation(w http.ResponseWriter, r *http.
 		TargetText:     payload.TargetText,
 		Comment:        payload.Comment,
 		Author:         payload.Author,
+		Intent:         payload.Intent,
+		PartID:         payload.PartID,
 	})
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
@@ -310,21 +468,27 @@ func (s *AppServer) handleUpdateCanvasAnnotation(w http.ResponseWriter, r *http.
 	var payload struct {
 		Status         string `json:"status"`
 		Comment        string `json:"comment"`
+		Intent         string `json:"intent"`
 		ResolutionNote string `json:"resolutionNote"`
+		ResolvedBy     string `json:"resolvedBy"`
 	}
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024))
 	if err := dec.Decode(&payload); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": fmt.Sprintf("JSON inválido: %v", err)})
 		return
 	}
-	ann, err := s.store.UpdateCanvasAnnotation(
+	ann, err := s.store.PatchCanvasAnnotation(
 		r.Context(),
 		r.PathValue("project"),
 		r.PathValue("canvasId"),
 		r.PathValue("annId"),
-		payload.Status,
-		payload.Comment,
-		payload.ResolutionNote,
+		store.CanvasAnnotationPatch{
+			Status:         payload.Status,
+			Comment:        payload.Comment,
+			Intent:         payload.Intent,
+			ResolutionNote: payload.ResolutionNote,
+			ResolvedBy:     payload.ResolvedBy,
+		},
 	)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -406,12 +570,52 @@ func canvasContentType(ext string, sniff []byte) string {
 	return "application/octet-stream"
 }
 
+// canvasSubresourceDests son los Sec-Fetch-Dest de subrecursos que una pantalla del lienzo pide
+// en modo CORS desde su iframe sandbox (módulos, workers, fuentes, imágenes/medios con
+// crossorigin). fetch()/XHR ("empty") quedan fuera: la CSP del lienzo ya impone connect-src 'none'.
+var canvasSubresourceDests = map[string]bool{
+	"script": true, "worker": true, "sharedworker": true, "font": true, "style": true,
+	"image": true, "audio": true, "video": true, "track": true,
+}
+
+// setCanvasAssetCORS sustituye el antiguo ACAO=*: solo responde ACAO "null" cuando el Origin es
+// exactamente "null" (iframe sandbox="allow-scripts" de la UI), la petición llegó por la ruta con
+// clave aleatoria del lienzo y, si el navegador envía Sec-Fetch-Dest, es un subrecurso (no fetch()).
+// Orígenes reales nunca reciben ACAO.
+func setCanvasAssetCORS(w http.ResponseWriter, r *http.Request, keyed bool) {
+	w.Header().Add("Vary", "Origin")
+	w.Header().Add("Vary", "Sec-Fetch-Dest")
+	if !keyed || r.Header.Get("Origin") != "null" {
+		return
+	}
+	if dest := strings.ToLower(strings.TrimSpace(r.Header.Get("Sec-Fetch-Dest"))); dest != "" && !canvasSubresourceDests[dest] {
+		return
+	}
+	w.Header().Set("Access-Control-Allow-Origin", "null")
+}
+
+// handleServeCanvasAssetByKey sirve los archivos del lienzo bajo /canvas-assets/{clave}/ (la ruta
+// que publica baseHref en el manifiesto).
+func (s *AppServer) handleServeCanvasAssetByKey(w http.ResponseWriter, r *http.Request) {
+	c, err := s.store.GetDesignCanvasByAssetKey(r.Context(), r.PathValue("assetKey"))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	s.serveCanvasFile(w, r, c, true)
+}
+
+// handleServeCanvasAsset mantiene la ruta legacy /canvases/{project}/{canvasId}/… (sin CORS).
 func (s *AppServer) handleServeCanvasAsset(w http.ResponseWriter, r *http.Request) {
 	c, err := s.store.GetDesignCanvas(r.Context(), r.PathValue("project"), r.PathValue("canvasId"))
 	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
+	s.serveCanvasFile(w, r, c, false)
+}
+
+func (s *AppServer) serveCanvasFile(w http.ResponseWriter, r *http.Request, c *store.DesignCanvas, keyed bool) {
 	rawRel := r.PathValue("file")
 	rel, ok := cleanRelPath(rawRel)
 	if !ok || isBlockedPath(rel) {
@@ -436,7 +640,7 @@ func (s *AppServer) handleServeCanvasAsset(w http.ResponseWriter, r *http.Reques
 		w.Header().Set("Content-Security-Policy", DesignCanvasCSP)
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("Access-Control-Allow-Origin", "*")
+		setCanvasAssetCORS(w, r, keyed)
 		w.Header().Set("Content-Type", canvasContentType(ext, nil))
 		http.ServeContent(w, r, fi.Name(), fi.ModTime(), f)
 		return
@@ -458,8 +662,8 @@ func (s *AppServer) handleServeCanvasAsset(w http.ResponseWriter, r *http.Reques
 	w.Header().Set("Cache-Control", "no-store")
 	if ext != ".html" && ext != ".htm" {
 		// Permite que iframes sandbox="allow-scripts" (origen opaco null) carguen
-		// módulos ES locales (.js/.mjs) y assets propios sin bloqueo CORS.
-		w.Header().Set("Access-Control-Allow-Origin", "*")
+		// módulos ES locales (.js/.mjs), fuentes y assets propios; nunca ACAO=*.
+		setCanvasAssetCORS(w, r, keyed)
 	}
 	w.Header().Set("Content-Type", ct)
 

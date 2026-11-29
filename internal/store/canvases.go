@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -24,6 +25,10 @@ type DesignCanvas struct {
 	EntryJSON       string `json:"entryJson"`
 	UpdatedAt       string `json:"updatedAt"`
 	OpenAnnotations int    `json:"openAnnotations"`
+	// ChosenBoard es la última pantalla entregada (estilo gentle_design `chosen`).
+	ChosenBoard string `json:"chosenBoard,omitempty"`
+	// AssetKey es el segmento aleatorio de /canvas-assets/{key}/…; nunca se serializa en listados.
+	AssetKey string `json:"-"`
 }
 
 // CanvasAnnotation representa un comentario visual (Pin, Caja o Marcador) dejado sobre
@@ -34,7 +39,9 @@ type CanvasAnnotation struct {
 	CanvasID       string         `json:"canvasId"`
 	PageID         string         `json:"pageId,omitempty"`
 	BoardFile      string         `json:"boardFile"`
-	Kind           string         `json:"kind"` // pin | box | highlight
+	PartID         string         `json:"partId,omitempty"`
+	Kind           string         `json:"kind"`   // pin | box | highlight (forma)
+	Intent         string         `json:"intent"` // directive | question | change | note
 	Geometry       map[string]any `json:"geometry"`
 	TargetSelector string         `json:"targetSelector,omitempty"`
 	TargetText     string         `json:"targetText,omitempty"`
@@ -42,14 +49,74 @@ type CanvasAnnotation struct {
 	Author         string         `json:"author"`
 	Status         string         `json:"status"` // open | applied | resolved
 	ResolutionNote string         `json:"resolutionNote,omitempty"`
+	ResolvedAt     string         `json:"resolvedAt,omitempty"`
+	ResolvedBy     string         `json:"resolvedBy,omitempty"`
 	CreatedAt      string         `json:"createdAt"`
 	UpdatedAt      string         `json:"updatedAt"`
 }
 
+// CanvasAnnotationFilter filtra el listado de anotaciones ("" o "all" = sin filtro).
+type CanvasAnnotationFilter struct {
+	Status    string
+	BoardFile string
+	Intent    string
+}
+
+// CanvasAnnotationPatch describe un cambio parcial; los campos vacíos no se tocan.
+type CanvasAnnotationPatch struct {
+	Status         string
+	Comment        string
+	Intent         string
+	ResolutionNote string
+	ResolvedBy     string
+}
+
+const (
+	// CanvasResolutionNoteLimit es el máximo de la nota de resolución (una línea), como gentle_design.
+	CanvasResolutionNoteLimit = 500
+	// CanvasResolveBatchLimit es el máximo de ids por resolución en lote.
+	CanvasResolveBatchLimit = 500
+	canvasCommentLimit      = 2000
+	canvasResolvedByLimit   = 80
+)
+
 var (
 	validAnnotationKinds    = map[string]bool{"pin": true, "box": true, "highlight": true}
 	validAnnotationStatuses = map[string]bool{"open": true, "applied": true, "resolved": true}
+	validAnnotationIntents  = map[string]bool{"directive": true, "question": true, "change": true, "note": true}
+	canvasPartIDRe          = regexp.MustCompile(`^[a-z0-9]{1,32}$`)
 )
+
+const designCanvasCols = `d.project_key, d.canvas_id, d.title, d.dir_path, d.entry_json, d.updated_at,
+	       (SELECT COUNT(*) FROM canvas_annotations a
+	         WHERE a.project_key = d.project_key AND a.canvas_id = d.canvas_id AND a.status = 'open'),
+	       d.chosen_board, d.asset_key`
+
+const canvasAnnotationCols = `id, project_key, canvas_id, page_id, board_file, kind, geometry_json,
+	target_selector, target_text, comment, author, status, resolution_note, created_at, updated_at,
+	intent, part_id, resolved_at, resolved_by`
+
+type rowScanner interface {
+	Scan(dest ...any) error
+}
+
+func scanDesignCanvas(r rowScanner) (DesignCanvas, error) {
+	var c DesignCanvas
+	err := r.Scan(&c.ProjectKey, &c.CanvasID, &c.Title, &c.DirPath, &c.EntryJSON, &c.UpdatedAt, &c.OpenAnnotations, &c.ChosenBoard, &c.AssetKey)
+	return c, err
+}
+
+func scanCanvasAnnotation(r rowScanner) (CanvasAnnotation, error) {
+	var a CanvasAnnotation
+	var geom string
+	err := r.Scan(&a.ID, &a.ProjectKey, &a.CanvasID, &a.PageID, &a.BoardFile, &a.Kind, &geom,
+		&a.TargetSelector, &a.TargetText, &a.Comment, &a.Author, &a.Status, &a.ResolutionNote, &a.CreatedAt, &a.UpdatedAt,
+		&a.Intent, &a.PartID, &a.ResolvedAt, &a.ResolvedBy)
+	if err == nil {
+		a.Geometry = parseGeometryMap(geom)
+	}
+	return a, err
+}
 
 func sanitizeCanvasID(raw string) string {
 	return ProjectKey(raw)
@@ -59,6 +126,70 @@ func randomHexID(prefix string) string {
 	var b [6]byte
 	_, _ = rand.Read(b[:])
 	return prefix + hex.EncodeToString(b[:])
+}
+
+func randomAssetKey() string {
+	var b [16]byte
+	_, _ = rand.Read(b[:])
+	return hex.EncodeToString(b[:])
+}
+
+// normalizeOneLineNote convierte la nota de resolución en una sola línea (como normalizeNote de
+// gentle_design): cada salto de línea, con los espacios a su alrededor, se vuelve un espacio.
+func normalizeOneLineNote(raw string) string {
+	lines := strings.FieldsFunc(raw, func(r rune) bool {
+		return r == '\r' || r == '\n' || r == '\u2028' || r == '\u2029'
+	})
+	parts := make([]string, 0, len(lines))
+	for _, l := range lines {
+		if t := strings.TrimSpace(l); t != "" {
+			parts = append(parts, t)
+		}
+	}
+	return strings.Join(parts, " ")
+}
+
+func normalizeIntent(raw string, allowEmpty bool) (string, error) {
+	it := strings.ToLower(strings.TrimSpace(raw))
+	if it == "" && allowEmpty {
+		return "", nil
+	}
+	if it == "" {
+		return "change", nil
+	}
+	if !validAnnotationIntents[it] {
+		return "", fmt.Errorf("intent inválido %q (usa directive, question, change o note)", raw)
+	}
+	return it, nil
+}
+
+func normalizePartID(raw string) (string, error) {
+	p := strings.TrimSpace(raw)
+	if p == "" {
+		return "", nil
+	}
+	if !canvasPartIDRe.MatchString(p) {
+		return "", fmt.Errorf("part_id inválido %q (usa [a-z0-9]{1,32})", raw)
+	}
+	return p, nil
+}
+
+func checkResolutionNote(raw string) error {
+	if utf16Len(raw) > CanvasResolutionNoteLimit {
+		return fmt.Errorf("la nota de resolución excede %d caracteres", CanvasResolutionNoteLimit)
+	}
+	return nil
+}
+
+func normalizeResolvedBy(raw string) (string, error) {
+	by := strings.TrimSpace(raw)
+	if by == "" {
+		by = "usuario"
+	}
+	if len([]rune(by)) > canvasResolvedByLimit || strings.ContainsAny(by, "\r\n") {
+		return "", fmt.Errorf("resolvedBy inválido (una línea, máximo %d caracteres)", canvasResolvedByLimit)
+	}
+	return by, nil
 }
 
 func normalizeGeometryMap(in map[string]any) (map[string]any, string, error) {
@@ -145,15 +276,17 @@ func (s *Store) UpsertDesignCanvas(ctx context.Context, project, canvasID, title
 	now := time.Now().UTC().Format(time.RFC3339)
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// asset_key se genera solo al insertar: re-registrar un lienzo conserva sus URLs de assets.
 	if _, err := s.db.ExecContext(ctx, `
-		INSERT INTO design_canvases (project_key, canvas_id, title, dir_path, entry_json, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?)
+		INSERT INTO design_canvases (project_key, canvas_id, title, dir_path, entry_json, updated_at, asset_key)
+		VALUES (?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(project_key, canvas_id) DO UPDATE SET
 			title = excluded.title,
 			dir_path = excluded.dir_path,
 			entry_json = excluded.entry_json,
-			updated_at = excluded.updated_at`,
-		pKey, cID, t, absDir, entry, now); err != nil {
+			updated_at = excluded.updated_at,
+			asset_key = CASE WHEN design_canvases.asset_key = '' THEN excluded.asset_key ELSE design_canvases.asset_key END`,
+		pKey, cID, t, absDir, entry, now, randomAssetKey()); err != nil {
 		return nil, fmt.Errorf("guardando lienzo: %w", err)
 	}
 	return &DesignCanvas{
@@ -179,14 +312,10 @@ func (s *Store) GetDesignCanvas(ctx context.Context, project, canvasID string) (
 		keys = append(keys, parent)
 	}
 	for _, k := range keys {
-		var c DesignCanvas
-		err := s.db.QueryRowContext(ctx, `
-			SELECT d.project_key, d.canvas_id, d.title, d.dir_path, d.entry_json, d.updated_at,
-			       (SELECT COUNT(*) FROM canvas_annotations a
-			         WHERE a.project_key = d.project_key AND a.canvas_id = d.canvas_id AND a.status = 'open')
+		c, err := scanDesignCanvas(s.db.QueryRowContext(ctx, `
+			SELECT `+designCanvasCols+`
 			FROM design_canvases d
-			WHERE d.project_key = ? AND d.canvas_id = ?`, k, cID).
-			Scan(&c.ProjectKey, &c.CanvasID, &c.Title, &c.DirPath, &c.EntryJSON, &c.UpdatedAt, &c.OpenAnnotations)
+			WHERE d.project_key = ? AND d.canvas_id = ?`, k, cID))
 		if err == nil {
 			return &c, nil
 		}
@@ -197,6 +326,25 @@ func (s *Store) GetDesignCanvas(ctx context.Context, project, canvasID string) (
 	return nil, sql.ErrNoRows
 }
 
+// GetDesignCanvasByAssetKey resuelve el lienzo dueño de una clave de assets (/canvas-assets/{key}/…).
+func (s *Store) GetDesignCanvasByAssetKey(ctx context.Context, key string) (*DesignCanvas, error) {
+	k := strings.ToLower(strings.TrimSpace(key))
+	if len(k) != 32 {
+		return nil, sql.ErrNoRows
+	}
+	if _, err := hex.DecodeString(k); err != nil {
+		return nil, sql.ErrNoRows
+	}
+	c, err := scanDesignCanvas(s.db.QueryRowContext(ctx, `
+		SELECT `+designCanvasCols+`
+		FROM design_canvases d
+		WHERE d.asset_key = ?`, k))
+	if err != nil {
+		return nil, err
+	}
+	return &c, nil
+}
+
 // ListDesignCanvases lista los lienzos registrados (todos si project == "", o los del proyecto + su padre).
 func (s *Store) ListDesignCanvases(ctx context.Context, project string) ([]DesignCanvas, error) {
 	var (
@@ -205,9 +353,7 @@ func (s *Store) ListDesignCanvases(ctx context.Context, project string) ([]Desig
 	)
 	if strings.TrimSpace(project) == "" {
 		rows, err = s.db.QueryContext(ctx, `
-			SELECT d.project_key, d.canvas_id, d.title, d.dir_path, d.entry_json, d.updated_at,
-			       (SELECT COUNT(*) FROM canvas_annotations a
-			         WHERE a.project_key = d.project_key AND a.canvas_id = d.canvas_id AND a.status = 'open')
+			SELECT `+designCanvasCols+`
 			FROM design_canvases d
 			ORDER BY d.updated_at DESC, d.project_key, d.canvas_id`)
 	} else {
@@ -215,17 +361,13 @@ func (s *Store) ListDesignCanvases(ctx context.Context, project string) ([]Desig
 		parent := s.ParentWorkspaceOf(ctx, pKey)
 		if parent != "" && parent != pKey {
 			rows, err = s.db.QueryContext(ctx, `
-				SELECT d.project_key, d.canvas_id, d.title, d.dir_path, d.entry_json, d.updated_at,
-				       (SELECT COUNT(*) FROM canvas_annotations a
-				         WHERE a.project_key = d.project_key AND a.canvas_id = d.canvas_id AND a.status = 'open')
+				SELECT `+designCanvasCols+`
 				FROM design_canvases d
 				WHERE d.project_key IN (?, ?)
 				ORDER BY d.updated_at DESC, d.canvas_id`, pKey, parent)
 		} else {
 			rows, err = s.db.QueryContext(ctx, `
-				SELECT d.project_key, d.canvas_id, d.title, d.dir_path, d.entry_json, d.updated_at,
-				       (SELECT COUNT(*) FROM canvas_annotations a
-				         WHERE a.project_key = d.project_key AND a.canvas_id = d.canvas_id AND a.status = 'open')
+				SELECT `+designCanvasCols+`
 				FROM design_canvases d
 				WHERE d.project_key = ?
 				ORDER BY d.updated_at DESC, d.canvas_id`, pKey)
@@ -237,8 +379,8 @@ func (s *Store) ListDesignCanvases(ctx context.Context, project string) ([]Desig
 	defer rows.Close()
 	out := []DesignCanvas{}
 	for rows.Next() {
-		var c DesignCanvas
-		if err := rows.Scan(&c.ProjectKey, &c.CanvasID, &c.Title, &c.DirPath, &c.EntryJSON, &c.UpdatedAt, &c.OpenAnnotations); err != nil {
+		c, err := scanDesignCanvas(rows)
+		if err != nil {
 			return nil, err
 		}
 		out = append(out, c)
@@ -259,6 +401,14 @@ func (s *Store) CreateCanvasAnnotation(ctx context.Context, ann CanvasAnnotation
 	if !validAnnotationKinds[kind] {
 		return nil, fmt.Errorf("tipo de anotación inválido %q (usa pin, box o highlight)", ann.Kind)
 	}
+	intent, err := normalizeIntent(ann.Intent, false)
+	if err != nil {
+		return nil, err
+	}
+	partID, err := normalizePartID(ann.PartID)
+	if err != nil {
+		return nil, err
+	}
 	boardFile := strings.TrimSpace(ann.BoardFile)
 	if boardFile == "" || strings.Contains(boardFile, "..") {
 		return nil, errors.New("falta boardFile válido")
@@ -267,7 +417,7 @@ func (s *Store) CreateCanvasAnnotation(ctx context.Context, ann CanvasAnnotation
 	if comment == "" {
 		return nil, errors.New("el comentario no puede estar vacío")
 	}
-	if len([]rune(comment)) > 2000 {
+	if len([]rune(comment)) > canvasCommentLimit {
 		return nil, errors.New("el comentario excede 2000 caracteres")
 	}
 	geomMap, geomStr, err := normalizeGeometryMap(ann.Geometry)
@@ -287,7 +437,9 @@ func (s *Store) CreateCanvasAnnotation(ctx context.Context, ann CanvasAnnotation
 		CanvasID:       c.CanvasID,
 		PageID:         strings.TrimSpace(ann.PageID),
 		BoardFile:      boardFile,
+		PartID:         partID,
 		Kind:           kind,
+		Intent:         intent,
 		Geometry:       geomMap,
 		TargetSelector: strings.TrimSpace(ann.TargetSelector),
 		TargetText:     strings.TrimSpace(ann.TargetText),
@@ -303,10 +455,12 @@ func (s *Store) CreateCanvasAnnotation(ctx context.Context, ann CanvasAnnotation
 	if _, err := s.db.ExecContext(ctx, `
 		INSERT INTO canvas_annotations
 			(id, project_key, canvas_id, page_id, board_file, kind, geometry_json,
-			 target_selector, target_text, comment, author, status, resolution_note, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?)`,
+			 target_selector, target_text, comment, author, status, resolution_note, created_at, updated_at,
+			 intent, part_id, resolved_at, resolved_by)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, '', '')`,
 		out.ID, out.ProjectKey, out.CanvasID, out.PageID, out.BoardFile, out.Kind, geomStr,
-		out.TargetSelector, out.TargetText, out.Comment, out.Author, out.Status, out.CreatedAt, out.UpdatedAt); err != nil {
+		out.TargetSelector, out.TargetText, out.Comment, out.Author, out.Status, out.CreatedAt, out.UpdatedAt,
+		out.Intent, out.PartID); err != nil {
 		return nil, fmt.Errorf("guardando anotación: %w", err)
 	}
 	return &out, nil
@@ -314,6 +468,18 @@ func (s *Store) CreateCanvasAnnotation(ctx context.Context, ann CanvasAnnotation
 
 // ListCanvasAnnotations devuelve las anotaciones de un lienzo filtradas opcionalmente por estado y pantalla.
 func (s *Store) ListCanvasAnnotations(ctx context.Context, project, canvasID, status, boardFile string) ([]CanvasAnnotation, error) {
+	return s.ListCanvasAnnotationsFiltered(ctx, project, canvasID, CanvasAnnotationFilter{Status: status, BoardFile: boardFile})
+}
+
+// ListCanvasAnnotationsFiltered devuelve las anotaciones de un lienzo filtradas por estado, pantalla e intención.
+func (s *Store) ListCanvasAnnotationsFiltered(ctx context.Context, project, canvasID string, f CanvasAnnotationFilter) ([]CanvasAnnotation, error) {
+	intent := strings.ToLower(strings.TrimSpace(f.Intent))
+	if intent == "all" {
+		intent = ""
+	}
+	if intent != "" && !validAnnotationIntents[intent] {
+		return nil, fmt.Errorf("intent inválido %q (usa directive, question, change, note o all)", f.Intent)
+	}
 	pKey := s.resolveProjectKey(ctx, ProjectKey(project))
 	if pKey == "" {
 		return []CanvasAnnotation{}, nil
@@ -341,18 +507,21 @@ func (s *Store) ListCanvasAnnotations(ctx context.Context, project, canvasID, st
 		conds = append(conds, "canvas_id = ?")
 		args = append(args, cID)
 	}
-	stFilter := strings.ToLower(strings.TrimSpace(status))
+	stFilter := strings.ToLower(strings.TrimSpace(f.Status))
 	if stFilter != "" && stFilter != "all" {
 		conds = append(conds, "status = ?")
 		args = append(args, stFilter)
 	}
-	if bf := strings.TrimSpace(boardFile); bf != "" {
+	if bf := strings.TrimSpace(f.BoardFile); bf != "" {
 		conds = append(conds, "board_file = ?")
 		args = append(args, bf)
 	}
+	if intent != "" {
+		conds = append(conds, "intent = ?")
+		args = append(args, intent)
+	}
 
-	q := `SELECT id, project_key, canvas_id, page_id, board_file, kind, geometry_json,
-	             target_selector, target_text, comment, author, status, resolution_note, created_at, updated_at
+	q := `SELECT ` + canvasAnnotationCols + `
 	      FROM canvas_annotations
 	      WHERE ` + strings.Join(conds, " AND ") + `
 	      ORDER BY CASE status WHEN 'open' THEN 0 WHEN 'applied' THEN 1 ELSE 2 END, created_at ASC`
@@ -364,20 +533,84 @@ func (s *Store) ListCanvasAnnotations(ctx context.Context, project, canvasID, st
 	defer rows.Close()
 	out := []CanvasAnnotation{}
 	for rows.Next() {
-		var a CanvasAnnotation
-		var geom string
-		if err := rows.Scan(&a.ID, &a.ProjectKey, &a.CanvasID, &a.PageID, &a.BoardFile, &a.Kind, &geom,
-			&a.TargetSelector, &a.TargetText, &a.Comment, &a.Author, &a.Status, &a.ResolutionNote, &a.CreatedAt, &a.UpdatedAt); err != nil {
+		a, err := scanCanvasAnnotation(rows)
+		if err != nil {
 			return nil, err
 		}
-		a.Geometry = parseGeometryMap(geom)
 		out = append(out, a)
 	}
 	return out, rows.Err()
 }
 
-// UpdateCanvasAnnotation actualiza el estado, comentario o nota de resolución de una anotación.
+// UpdateCanvasAnnotation actualiza el estado, comentario o nota de resolución de una anotación
+// (atajo compatible de PatchCanvasAnnotation).
 func (s *Store) UpdateCanvasAnnotation(ctx context.Context, project, canvasID, annID, status, comment, resolutionNote string) (*CanvasAnnotation, error) {
+	return s.PatchCanvasAnnotation(ctx, project, canvasID, annID, CanvasAnnotationPatch{
+		Status:         status,
+		Comment:        comment,
+		ResolutionNote: resolutionNote,
+	})
+}
+
+// applyResolution aplica un cambio de estado con la semántica de gentle_design: la nota (una
+// línea, ≤500) solo acompaña a applied/resolved, reabrir borra nota y resolvedAt/By, y
+// resolvedAt/By se registran al entrar en un estado no abierto distinto del actual.
+func applyResolution(a *CanvasAnnotation, status, note, by, now string) {
+	if status != "" && status != a.Status {
+		a.Status = status
+		if status == "open" {
+			a.ResolvedAt, a.ResolvedBy = "", ""
+		} else {
+			a.ResolvedAt, a.ResolvedBy = now, by
+		}
+	}
+	if a.Status == "open" {
+		a.ResolutionNote = ""
+		a.ResolvedAt, a.ResolvedBy = "", ""
+		return
+	}
+	if note != "" {
+		a.ResolutionNote = note
+	}
+}
+
+func validateResolution(status, rawNote string) (string, string, error) {
+	st := strings.ToLower(strings.TrimSpace(status))
+	if st != "" && !validAnnotationStatuses[st] {
+		return "", "", fmt.Errorf("estado inválido %q (usa open, applied o resolved)", status)
+	}
+	if err := checkResolutionNote(rawNote); err != nil {
+		return "", "", err
+	}
+	return st, normalizeOneLineNote(rawNote), nil
+}
+
+func (s *Store) getCanvasAnnotationLocked(ctx context.Context, q interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}, c *DesignCanvas, id string) (CanvasAnnotation, error) {
+	return scanCanvasAnnotation(q.QueryRowContext(ctx, `
+		SELECT `+canvasAnnotationCols+`
+		FROM canvas_annotations
+		WHERE id = ? AND project_key = ? AND canvas_id = ?`, id, c.ProjectKey, c.CanvasID))
+}
+
+type canvasExecer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+func writeCanvasAnnotation(ctx context.Context, q canvasExecer, a *CanvasAnnotation) error {
+	_, err := q.ExecContext(ctx, `
+		UPDATE canvas_annotations
+		SET status = ?, comment = ?, intent = ?, resolution_note = ?, resolved_at = ?, resolved_by = ?, updated_at = ?
+		WHERE id = ? AND project_key = ? AND canvas_id = ?`,
+		a.Status, a.Comment, a.Intent, a.ResolutionNote, a.ResolvedAt, a.ResolvedBy, a.UpdatedAt,
+		a.ID, a.ProjectKey, a.CanvasID)
+	return err
+}
+
+// PatchCanvasAnnotation cambia estado, texto, intención o nota de resolución de una anotación.
+// El texto y la intención quedan bloqueados mientras la anotación no esté abierta (reabrir primero).
+func (s *Store) PatchCanvasAnnotation(ctx context.Context, project, canvasID, annID string, p CanvasAnnotationPatch) (*CanvasAnnotation, error) {
 	c, err := s.GetDesignCanvas(ctx, project, canvasID)
 	if err != nil {
 		return nil, err
@@ -386,48 +619,124 @@ func (s *Store) UpdateCanvasAnnotation(ctx context.Context, project, canvasID, a
 	if id == "" {
 		return nil, errors.New("falta id de anotación")
 	}
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	var a CanvasAnnotation
-	var geom string
-	err = s.db.QueryRowContext(ctx, `
-		SELECT id, project_key, canvas_id, page_id, board_file, kind, geometry_json,
-		       target_selector, target_text, comment, author, status, resolution_note, created_at, updated_at
-		FROM canvas_annotations
-		WHERE id = ? AND project_key = ? AND canvas_id = ?`, id, c.ProjectKey, c.CanvasID).
-		Scan(&a.ID, &a.ProjectKey, &a.CanvasID, &a.PageID, &a.BoardFile, &a.Kind, &geom,
-			&a.TargetSelector, &a.TargetText, &a.Comment, &a.Author, &a.Status, &a.ResolutionNote, &a.CreatedAt, &a.UpdatedAt)
+	status, note, err := validateResolution(p.Status, p.ResolutionNote)
 	if err != nil {
 		return nil, err
 	}
-	a.Geometry = parseGeometryMap(geom)
+	intent, err := normalizeIntent(p.Intent, true)
+	if err != nil {
+		return nil, err
+	}
+	comment := strings.TrimSpace(p.Comment)
+	if len([]rune(comment)) > canvasCommentLimit {
+		return nil, errors.New("el comentario excede 2000 caracteres")
+	}
+	by, err := normalizeResolvedBy(p.ResolvedBy)
+	if err != nil {
+		return nil, err
+	}
 
-	if st := strings.ToLower(strings.TrimSpace(status)); st != "" {
-		if !validAnnotationStatuses[st] {
-			return nil, fmt.Errorf("estado inválido %q (usa open, applied o resolved)", status)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	a, err := s.getCanvasAnnotationLocked(ctx, s.db, c, id)
+	if err != nil {
+		return nil, err
+	}
+	finalStatus := a.Status
+	if status != "" {
+		finalStatus = status
+	}
+	if note != "" && finalStatus == "open" {
+		return nil, errors.New("la nota de resolución solo acompaña a applied o resolved")
+	}
+	if (comment != "" && comment != a.Comment) || (intent != "" && intent != a.Intent) {
+		if a.Status != "open" && finalStatus != "open" {
+			return nil, fmt.Errorf("la anotación %s ya está %s: su texto e intención no pueden cambiar; reábrela primero", a.ID, a.Status)
 		}
-		a.Status = st
-	}
-	if cm := strings.TrimSpace(comment); cm != "" {
-		if len([]rune(cm)) > 2000 {
-			return nil, errors.New("el comentario excede 2000 caracteres")
+		if comment != "" {
+			a.Comment = comment
 		}
-		a.Comment = cm
+		if intent != "" {
+			a.Intent = intent
+		}
 	}
-	if note := strings.TrimSpace(resolutionNote); note != "" {
-		a.ResolutionNote = note
-	}
-	a.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
-
-	if _, err := s.db.ExecContext(ctx, `
-		UPDATE canvas_annotations
-		SET status = ?, comment = ?, resolution_note = ?, updated_at = ?
-		WHERE id = ? AND project_key = ? AND canvas_id = ?`,
-		a.Status, a.Comment, a.ResolutionNote, a.UpdatedAt, a.ID, a.ProjectKey, a.CanvasID); err != nil {
+	now := time.Now().UTC().Format(time.RFC3339)
+	applyResolution(&a, status, note, by, now)
+	a.UpdatedAt = now
+	if err := writeCanvasAnnotation(ctx, s.db, &a); err != nil {
 		return nil, err
 	}
 	return &a, nil
+}
+
+// ResolveCanvasAnnotations cambia en lote (≤500 ids, una transacción) el estado de varias
+// anotaciones con una nota opcional de una línea (≤500). Devuelve las actualizadas y los ids
+// desconocidos, como gentle_design_comments resolve.
+func (s *Store) ResolveCanvasAnnotations(ctx context.Context, project, canvasID string, ids []string, status, rawNote, resolvedBy string) ([]CanvasAnnotation, []string, error) {
+	st, note, err := validateResolution(status, rawNote)
+	if err != nil {
+		return nil, nil, err
+	}
+	if st == "" {
+		st = "applied"
+	}
+	if note != "" && st == "open" {
+		return nil, nil, errors.New("la nota de resolución solo acompaña a applied o resolved")
+	}
+	if len(ids) == 0 {
+		return nil, nil, errors.New("faltan ids de anotaciones")
+	}
+	if len(ids) > CanvasResolveBatchLimit {
+		return nil, nil, fmt.Errorf("máximo %d ids por lote", CanvasResolveBatchLimit)
+	}
+	by, err := normalizeResolvedBy(resolvedBy)
+	if err != nil {
+		return nil, nil, err
+	}
+	c, err := s.GetDesignCanvas(ctx, project, canvasID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil, fmt.Errorf("lienzo no encontrado (%s/%s): %w", project, canvasID, sql.ErrNoRows)
+		}
+		return nil, nil, err
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	now := time.Now().UTC().Format(time.RFC3339)
+	seen := map[string]bool{}
+	updated := []CanvasAnnotation{}
+	unknown := []string{}
+	for _, raw := range ids {
+		id := strings.TrimSpace(raw)
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		a, err := s.getCanvasAnnotationLocked(ctx, tx, c, id)
+		if errors.Is(err, sql.ErrNoRows) {
+			unknown = append(unknown, id)
+			continue
+		}
+		if err != nil {
+			return nil, nil, err
+		}
+		applyResolution(&a, st, note, by, now)
+		a.UpdatedAt = now
+		if err := writeCanvasAnnotation(ctx, tx, &a); err != nil {
+			return nil, nil, err
+		}
+		updated = append(updated, a)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, nil, err
+	}
+	return updated, unknown, nil
 }
 
 // DeleteCanvasAnnotation elimina una anotación del lienzo.

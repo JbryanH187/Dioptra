@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -139,11 +140,11 @@ func TestDesignCanvasHTTP_SecurityAndMCPFlow(t *testing.T) {
 		t.Fatalf("CanvasResolveFeedback falló: err=%v out=%+v", err, resOut)
 	}
 
-	// 6. Verificar manifest endpoint.
+	// 6. Verificar manifest endpoint (baseHref bajo /canvas-assets/{clave aleatoria}/project/).
 	rMan := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:7474/api/canvases/tsugi/tsugi-mvp/manifest", nil)
 	wMan := httptest.NewRecorder()
 	srv.ServeHTTP(wMan, rMan)
-	if wMan.Code != http.StatusOK || !strings.Contains(wMan.Body.String(), "/canvases/tsugi/tsugi-mvp/project/") {
+	if wMan.Code != http.StatusOK || !strings.Contains(wMan.Body.String(), `"baseHref":"/canvas-assets/`) || !strings.Contains(wMan.Body.String(), `/project/"`) {
 		t.Fatalf("manifest inesperado: %d %s", wMan.Code, wMan.Body.String())
 	}
 }
@@ -205,15 +206,272 @@ func TestDesignCanvasHTTP_MediaRangeAndModuleCORS(t *testing.T) {
 	if !strings.Contains(recMp4.Header().Get("Content-Security-Policy"), "media-src 'self'") {
 		t.Fatalf("CSP debe incluir media-src 'self': %q", recMp4.Header().Get("Content-Security-Policy"))
 	}
-	if aca := recMp4.Header().Get("Access-Control-Allow-Origin"); aca != "*" {
-		t.Fatalf("esperaba ACAO=* en MP4, obtuvo %q", aca)
+	if aca := recMp4.Header().Get("Access-Control-Allow-Origin"); aca != "" {
+		t.Fatalf("MP4 sin Origin no debe llevar ACAO, obtuvo %q", aca)
 	}
 
-	// 2. Módulo ES local (.mjs) con ACAO=* para iframe sandbox="allow-scripts".
+	// 2. Módulo ES local (.mjs) pedido sin Origin: se sirve, pero nunca con ACAO=*.
 	reqJs := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:7474/canvases/demo-project/reel-test/project/scene.mjs", nil)
 	recJs := httptest.NewRecorder()
 	srv.ServeHTTP(recJs, reqJs)
-	if recJs.Code != http.StatusOK || recJs.Header().Get("Access-Control-Allow-Origin") != "*" {
+	if recJs.Code != http.StatusOK || recJs.Header().Get("Access-Control-Allow-Origin") != "" {
 		t.Fatalf("scene.mjs inesperado: code=%d acao=%q", recJs.Code, recJs.Header().Get("Access-Control-Allow-Origin"))
+	}
+}
+
+// canvasFixtureServer registra un lienzo con pantalla HTML, módulo, fuente y video.
+func canvasFixtureServer(t *testing.T) (*AppServer, *store.Store) {
+	t.Helper()
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	root := t.TempDir()
+	proj := filepath.Join(root, "project")
+	if err := os.MkdirAll(proj, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{
+		"canvas.json":  `{"title":"T","boards":{"Hero.dc.html":{"x":0,"y":0,"w":390,"h":844}}}`,
+		"Hero.dc.html": `<!doctype html><html><body><script type="module" src="./scene.mjs"></script></body></html>`,
+		"scene.mjs":    `export const ok = true;`,
+		"font.woff2":   "wOF2fake",
+		"demo.mp4":     "0123456789ABCDEF",
+	}
+	for name, body := range files {
+		if err := os.WriteFile(filepath.Join(proj, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	srv := New(Options{Store: st, BaseURL: "http://127.0.0.1:7474"})
+	if _, err := srv.CanvasRegister(context.Background(), mcpserver.CanvasRegisterInput{Project: "tsugi", CanvasID: "tsugi-mvp", Title: "T", DirPath: root}); err != nil {
+		t.Fatalf("CanvasRegister: %v", err)
+	}
+	return srv, st
+}
+
+func canvasManifest(t *testing.T, srv *AppServer) map[string]any {
+	t.Helper()
+	r := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:7474/api/canvases/tsugi/tsugi-mvp/manifest", nil)
+	w := httptest.NewRecorder()
+	srv.ServeHTTP(w, r)
+	if w.Code != http.StatusOK {
+		t.Fatalf("manifest status=%d body=%s", w.Code, w.Body.String())
+	}
+	var out map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func serveCanvas(srv *AppServer, method, path string, headers map[string]string, body string) *httptest.ResponseRecorder {
+	var rd *strings.Reader
+	if body != "" {
+		rd = strings.NewReader(body)
+	}
+	var r *http.Request
+	if rd != nil {
+		r = httptest.NewRequest(method, "http://127.0.0.1:7474"+path, rd)
+		r.Header.Set("Content-Type", "application/json")
+	} else {
+		r = httptest.NewRequest(method, "http://127.0.0.1:7474"+path, nil)
+	}
+	for k, v := range headers {
+		r.Header.Set(k, v)
+	}
+	w := httptest.NewRecorder()
+	srv.ServeHTTP(w, r)
+	return w
+}
+
+// S2: sin ACAO=*; solo Origin exactamente "null" (iframe sandbox) pidiendo un subrecurso por la
+// ruta con clave aleatoria del lienzo recibe ACAO=null. Simula los encabezados reales del iframe.
+func TestDesignCanvasHTTP_CORSOnlyForSandboxedCanvasSubresources(t *testing.T) {
+	srv, _ := canvasFixtureServer(t)
+	man := canvasManifest(t, srv)
+	base, _ := man["baseHref"].(string)
+	if !strings.HasPrefix(base, "/canvas-assets/") || !strings.HasSuffix(base, "/project/") || len(base) != len("/canvas-assets/")+32+len("/project/") {
+		t.Fatalf("baseHref debe usar la clave aleatoria del lienzo: %q", base)
+	}
+	if c, _ := man["canvas"].(map[string]any); c["assetKey"] != nil || strings.Contains(fmt.Sprint(c), base[len("/canvas-assets/"):len("/canvas-assets/")+32]) {
+		t.Fatalf("la clave no debe filtrarse en el objeto canvas: %+v", c)
+	}
+	list := serveCanvas(srv, http.MethodGet, "/api/canvases", nil, "")
+	if strings.Contains(list.Body.String(), base[len("/canvas-assets/"):len("/canvas-assets/")+32]) {
+		t.Fatal("GET /api/canvases no debe exponer la clave de assets")
+	}
+
+	iframe := map[string]string{"Sec-Fetch-Dest": "iframe", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Site": "same-origin"}
+	module := map[string]string{"Origin": "null", "Sec-Fetch-Dest": "script", "Sec-Fetch-Mode": "cors", "Sec-Fetch-Site": "cross-site"}
+	font := map[string]string{"Origin": "null", "Sec-Fetch-Dest": "font", "Sec-Fetch-Mode": "cors", "Sec-Fetch-Site": "cross-site"}
+
+	// La pantalla carga en su iframe sandbox y luego sus módulos y fuentes con Origin null.
+	if w := serveCanvas(srv, http.MethodGet, base+"Hero.dc.html", iframe, ""); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "dxProbePoint") || w.Header().Get("Access-Control-Allow-Origin") != "" {
+		t.Fatalf("pantalla por baseHref: code=%d acao=%q", w.Code, w.Header().Get("Access-Control-Allow-Origin"))
+	}
+	for _, tc := range []struct {
+		name, file string
+		h          map[string]string
+	}{{"módulo", "scene.mjs", module}, {"fuente", "font.woff2", font}, {"video", "demo.mp4", map[string]string{"Origin": "null", "Sec-Fetch-Dest": "video"}}} {
+		w := serveCanvas(srv, http.MethodGet, base+tc.file, tc.h, "")
+		if w.Code != http.StatusOK || w.Header().Get("Access-Control-Allow-Origin") != "null" {
+			t.Fatalf("%s desde iframe sandbox: code=%d acao=%q", tc.name, w.Code, w.Header().Get("Access-Control-Allow-Origin"))
+		}
+		if v := w.Header().Values("Vary"); !strings.Contains(strings.Join(v, ","), "Origin") {
+			t.Fatalf("%s debe declarar Vary: Origin, got %v", tc.name, v)
+		}
+	}
+
+	none := []struct {
+		name, path string
+		h          map[string]string
+	}{
+		{"origen real ajeno", base + "scene.mjs", map[string]string{"Origin": "https://evil.example", "Sec-Fetch-Dest": "script", "Sec-Fetch-Mode": "cors"}},
+		{"sin Origin", base + "scene.mjs", nil},
+		{"Origin null con fetch()/XHR (dest empty)", base + "scene.mjs", map[string]string{"Origin": "null", "Sec-Fetch-Dest": "empty", "Sec-Fetch-Mode": "cors"}},
+		{"Origin null por la ruta legacy sin clave", "/canvases/tsugi/tsugi-mvp/project/scene.mjs", module},
+		{"Origin NULL (no exacto)", base + "scene.mjs", map[string]string{"Origin": "NULL", "Sec-Fetch-Dest": "script"}},
+		{"Origin null sobre HTML", base + "Hero.dc.html", module},
+	}
+	for _, tc := range none {
+		w := serveCanvas(srv, http.MethodGet, tc.path, tc.h, "")
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s: el recurso debe seguir sirviéndose (code=%d)", tc.name, w.Code)
+		}
+		if acao := w.Header().Get("Access-Control-Allow-Origin"); acao != "" {
+			t.Fatalf("%s: no debe llevar ACAO, obtuvo %q", tc.name, acao)
+		}
+	}
+
+	// Clave inexistente o mal formada: 404; traversal bajo la clave: bloqueado.
+	for _, bad := range []string{"/canvas-assets/00000000000000000000000000000000/project/scene.mjs", "/canvas-assets/nope/project/scene.mjs"} {
+		if w := serveCanvas(srv, http.MethodGet, bad, module, ""); w.Code != http.StatusNotFound {
+			t.Fatalf("%s: esperaba 404, obtuvo %d", bad, w.Code)
+		}
+	}
+	if w := serveCanvas(srv, http.MethodGet, base+"%2e%2e/%2e%2e/secret", module, ""); w.Code == http.StatusOK {
+		t.Fatalf("traversal bajo /canvas-assets debe bloquearse, obtuvo %d", w.Code)
+	}
+}
+
+// S4: intent, filtro, lote, entregas, manifiesto y SSE canvas_handoff_updated.
+func TestDesignCanvasHTTP_IntentBatchResolveAndHandoffs(t *testing.T) {
+	srv, _ := canvasFixtureServer(t)
+	ts := httptest.NewServer(srv)
+	defer ts.Close()
+	bridge := &mcpserver.HTTPBridgeBackend{BaseURL: ts.URL, Client: ts.Client()}
+	ctx := context.Background()
+	same := map[string]string{"Origin": "http://127.0.0.1:7474"}
+
+	ids := []string{}
+	for _, it := range []string{"directive", "question", ""} {
+		w := serveCanvas(srv, http.MethodPost, "/api/canvases/tsugi/tsugi-mvp/annotations", same,
+			`{"boardFile":"Hero.dc.html","kind":"pin","geometry":{"x":0.5,"y":0.5},"comment":"c `+it+`","intent":"`+it+`"}`)
+		if w.Code != http.StatusCreated {
+			t.Fatalf("crear intent=%q: %d %s", it, w.Code, w.Body.String())
+		}
+		var out struct {
+			Annotation store.CanvasAnnotation `json:"annotation"`
+		}
+		_ = json.Unmarshal(w.Body.Bytes(), &out)
+		want := it
+		if want == "" {
+			want = "change"
+		}
+		if out.Annotation.Intent != want {
+			t.Fatalf("intent esperado %q, got %q", want, out.Annotation.Intent)
+		}
+		ids = append(ids, out.Annotation.ID)
+	}
+	if w := serveCanvas(srv, http.MethodPost, "/api/canvases/tsugi/tsugi-mvp/annotations", same,
+		`{"boardFile":"Hero.dc.html","kind":"pin","comment":"x","intent":"orden"}`); w.Code != http.StatusBadRequest {
+		t.Fatalf("intent inválido debe dar 400, obtuvo %d", w.Code)
+	}
+	w := serveCanvas(srv, http.MethodGet, "/api/canvases/tsugi/tsugi-mvp/annotations?status=all&intent=question", nil, "")
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"count":1`) || !strings.Contains(w.Body.String(), `"intent":"question"`) {
+		t.Fatalf("filtro ?intent=question: %d %s", w.Code, w.Body.String())
+	}
+	if fb, err := bridge.CanvasGetFeedback(ctx, mcpserver.CanvasFeedbackInput{Project: "tsugi", CanvasID: "tsugi-mvp", Intent: "directive"}); err != nil || fb.Count != 1 || fb.Annotations[0].Intent != "directive" || !strings.Contains(fb.Summary, "directive") {
+		t.Fatalf("feedback por intent vía MCP: %+v err=%v", fb, err)
+	}
+
+	// PATCH con intent y edición bloqueada tras aplicar.
+	if w := serveCanvas(srv, http.MethodPatch, "/api/canvases/tsugi/tsugi-mvp/annotations/"+ids[2], same, `{"intent":"note"}`); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"intent":"note"`) {
+		t.Fatalf("PATCH intent: %d %s", w.Code, w.Body.String())
+	}
+
+	// Nota > 500 por MCP: rechazo sin cambios.
+	if _, err := bridge.CanvasResolveFeedback(ctx, mcpserver.CanvasResolveInput{Project: "tsugi", CanvasID: "tsugi-mvp", IDs: ids[:2], Note: strings.Repeat("x", 501)}); err == nil {
+		t.Fatal("nota de 501 caracteres debe rechazarse")
+	}
+	// Lote por MCP (ids[] + annotation_id legacy) con un id desconocido.
+	res, err := bridge.CanvasResolveFeedback(ctx, mcpserver.CanvasResolveInput{Project: "tsugi", CanvasID: "tsugi-mvp", AnnotationID: ids[0], IDs: []string{ids[1], "ann_nope"}, Note: "Hecho\nen Hero.dc.html:1"})
+	if err != nil || !res.OK || res.Count != 2 || len(res.Unknown) != 1 || res.Annotation.ID != ids[0] {
+		t.Fatalf("resolver en lote: %+v err=%v", res, err)
+	}
+	for _, a := range res.Annotations {
+		if a.Status != "applied" || a.ResolutionNote != "Hecho en Hero.dc.html:1" || a.ResolvedBy != "agente" || a.ResolvedAt == "" {
+			t.Fatalf("anotación resuelta inesperada: %+v", a)
+		}
+	}
+	if w := serveCanvas(srv, http.MethodPatch, "/api/canvases/tsugi/tsugi-mvp/annotations/"+ids[0], same, `{"comment":"otro texto"}`); w.Code != http.StatusBadRequest {
+		t.Fatalf("editar texto aplicado debe dar 400, obtuvo %d", w.Code)
+	}
+	// Solo ids desconocidos: 404 por HTTP y error por MCP.
+	if _, err := bridge.CanvasResolveFeedback(ctx, mcpserver.CanvasResolveInput{Project: "tsugi", CanvasID: "tsugi-mvp", AnnotationID: "ann_nope"}); err == nil {
+		t.Fatal("resolver solo ids desconocidos debe fallar")
+	}
+	if w := serveCanvas(srv, http.MethodPost, "/api/canvases/tsugi/tsugi-mvp/annotations/resolve", same, `{"ids":["ann_nope"],"status":"resolved"}`); w.Code != http.StatusNotFound {
+		t.Fatalf("lote solo desconocidos: esperaba 404, obtuvo %d", w.Code)
+	}
+	// Reabrir por HTTP en lote borra la nota.
+	w = serveCanvas(srv, http.MethodPost, "/api/canvases/tsugi/tsugi-mvp/annotations/resolve", same, `{"ids":["`+ids[0]+`"],"status":"open"}`)
+	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "resolutionNote") {
+		t.Fatalf("reabrir en lote: %d %s", w.Code, w.Body.String())
+	}
+
+	// Entregas.
+	before := len(srv.hub.history)
+	ho, err := bridge.CanvasHandoff(ctx, mcpserver.CanvasHandoffInput{Project: "tsugi", CanvasID: "tsugi-mvp", BoardFile: "Hero.dc.html", Status: "implemented", Note: "Listo", PreviewURL: "http://localhost:5173/hero"})
+	if err != nil || !ho.OK || ho.Handoff.Status != "implemented" || ho.Handoff.PreviewURL != "http://localhost:5173/hero" {
+		t.Fatalf("canvas_handoff vía MCP: %+v err=%v", ho, err)
+	}
+	var sawEvent bool
+	for _, ev := range srv.hub.history[before:] {
+		if ev.Name == "canvas_handoff_updated" && strings.Contains(string(ev.Data), `"boardFile":"Hero.dc.html"`) && strings.Contains(string(ev.Data), `"status":"implemented"`) {
+			sawEvent = true
+		}
+	}
+	if !sawEvent {
+		t.Fatal("faltaba el evento SSE canvas_handoff_updated")
+	}
+	for _, body := range []string{
+		`{"board_file":"Hero.dc.html","status":"sent","preview_url":"https://evil.example/"}`,
+		`{"board_file":"Hero.dc.html","status":"sent","preview_url":"http://user:pw@localhost/"}`,
+		`{"board_file":"Hero.dc.html","status":"done"}`,
+		`{"board_file":"../x.html","status":"sent"}`,
+	} {
+		if w := serveCanvas(srv, http.MethodPut, "/api/canvases/tsugi/tsugi-mvp/handoffs", same, body); w.Code != http.StatusBadRequest {
+			t.Fatalf("PUT inválido %s: esperaba 400, obtuvo %d %s", body, w.Code, w.Body.String())
+		}
+	}
+	if w := serveCanvas(srv, http.MethodPut, "/api/canvases/tsugi/nope/handoffs", same, `{"board_file":"Hero.dc.html","status":"sent"}`); w.Code != http.StatusNotFound {
+		t.Fatalf("lienzo inexistente: esperaba 404, obtuvo %d", w.Code)
+	}
+	w = serveCanvas(srv, http.MethodPut, "/api/canvases/tsugi/tsugi-mvp/handoffs", same, `{"board_file":"Hero.dc.html","status":"sent","part_id":"cta1","note":"Solo el CTA"}`)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"partId":"cta1"`) {
+		t.Fatalf("PUT parte: %d %s", w.Code, w.Body.String())
+	}
+	w = serveCanvas(srv, http.MethodGet, "/api/canvases/tsugi/tsugi-mvp/handoffs", nil, "")
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"count":2`) || !strings.Contains(w.Body.String(), `"previewUrl":"http://localhost:5173/hero"`) {
+		t.Fatalf("GET handoffs: %d %s", w.Code, w.Body.String())
+	}
+	man := canvasManifest(t, srv)
+	hs, _ := man["handoffs"].([]any)
+	c, _ := man["canvas"].(map[string]any)
+	if len(hs) != 2 || c["chosenBoard"] != "Hero.dc.html" {
+		t.Fatalf("manifest debe incluir entregas y chosenBoard: handoffs=%v canvas=%v", hs, c)
 	}
 }
