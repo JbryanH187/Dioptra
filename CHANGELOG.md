@@ -3,6 +3,26 @@
 Formato: una sección por versión publicada (`git tag vX.Y.Z`; el binario se compila con
 `./scripts/check.ps1 -Version vX.Y.Z`). Lo más reciente arriba.
 
+## v1.3.2 — 2026-11-27
+
+### Organización por Defecto «Hoy», Menú `⋯` en Carpetas/Subcarpetas, Protección de Foco y Rendimiento
+- **Vista por Defecto «Hoy» (Conservando 100% del Historial):**
+  - `<dx-timeline>` muestra por defecto lo trabajado hoy (`[Hoy · N]` vs `[Historial · Total]`), manteniendo intactos todos los archivos `.md` y filas SQLite de fechas anteriores.
+  - Al escribir una búsqueda, consulta automáticamente sobre todo el historial para hallar reportes previos sin pasos extra.
+- **Menú `⋯` en Cada Carpeta y Subcarpeta (`dx-ws` y `dx-subws`):**
+  - **Ordenar por fechas:** `↓ Más recientes primero` o `↑ Más antiguos primero`, más alcance temporal por carpeta (`Según vista global`, `Mostrar todas las fechas` o `Solo trabajados hoy`).
+  - **Descartar carpeta / subcarpeta (no destructivo):** oculta cualquier workspace o sub-equipo de la barra lateral sin borrar archivos en disco, con barra inferior de restauración en 1 clic.
+  - Posicionamiento `100%` compatible con `MainCSP` (`style-src 'self'`, cero atributos `style=""` inline mediante `CSSStyleSheet.replaceSync`).
+- **Cero Robo de Foco + Toast con Acción + Tarjetas Brillantes sin Revisar:**
+  - Al llegar un reporte nuevo o actualizado por SSE/sync mientras lees otro documento, Dioptra **ya no cambia automáticamente de pantalla**: muestra un Toast interactivo con botón **`Abrir →` / `Ver cambios →`** (con pausa al pasar el cursor) e ilumina con brillo dorado Reliquia (`NUEVO` / `REV N` + contador por carpeta) las tarjetas pendientes hasta que las abras o marques como revisadas.
+- **Optimizaciones de Rendimiento Backend y Frontend:**
+  - **SQLite WAL + Migración `8`:** `synchronous=NORMAL`, `temp_store=MEMORY`, `cache_size=-16000`, índices cubrientes (`idx_reports_disksync`, `idx_reports_projects_cover`, `idx_reports_activity_sort`) y `ListProjects` con CTE `ROW_NUMBER()` `O(R)` sin subconsultas correlacionadas.
+  - **Cero doble trabajo y `gzip` con `sync.Pool`:** `GetEnvelopeJSON` evita `Unmarshal+Marshal` en `GET /api/reports/{id}`, compresión `gzip` (`BestSpeed`) para JSON y assets JS/CSS (`mermaid.min.js` `2.75 MB` → `~820 KB`), `ConvertMarkdownStructure` elimina doble ejecución de D2/Chroma en `GuardExternalEnvelope`/`Synthesize`, caché `sync.Map` de lexers Chroma y cachés `(mtime, size)` en `/api/sessions` (cero `2N-4N` consultas SQLite por poll).
+  - **UI reactiva ligera:** singletons `Intl.DateTimeFormat`, actualización `O(1)` de `activeId` en sitio, listeners globales diferidos en `<dx-share-menu>` y sincronización `sse_status` multi-pestaña por `BroadcastChannel`.
+- **Identidad visual, GROMA v1 y catálogo de skills (PR #1):**
+  - Favicon SVG del ojo Dioptra con parpadeo sutil (`ui/favicon.svg`, `dioptra-sigil.js`) e inyección inline en bundles HTML autónomos (`internal/export/bundle.go`).
+  - Especificación sanitizada GROMA v1 Porcelana & Cristal + lienzo UX de 13 pantallas (`design/groma/SPEC.md`, `design/canvas/groma-portal-v1/`) y respaldo de 15 skills cross-tool (`integrations/skills/`).
+
 ## v1.3.1 — 2026-11-26
 
 ### Compartir Selectivo de Solo Ícono y Ampliación Híbrida de `free-canvas` (`8 MiB` + `font-src 'self'` + Auto-Rescate)

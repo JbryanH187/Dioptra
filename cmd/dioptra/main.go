@@ -25,8 +25,8 @@ import (
 
 const defaultPort = 7474
 
-// Version se fija al compilar: -ldflags "-X main.Version=v1.0.0". "dev" = build local.
-var Version = "dev"
+// Version se fija al compilar: -ldflags "-X main.Version=v1.3.2". Valor por defecto sincronizado con el release actual.
+var Version = "v1.3.2"
 
 func main() {
 	if len(os.Args) < 2 {

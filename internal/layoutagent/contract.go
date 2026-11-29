@@ -47,8 +47,8 @@ func LayoutContractMarkdown() string {
 // GuardExternalEnvelope audita un sobre construido fuera de Dioptra (blocks_override de un
 // agente anfitrión) contra su Markdown fuente y devuelve la métrica para autocorrección.
 // Si la cobertura es insuficiente devuelve ErrLowFidelity y el llamador debe degradar.
-func GuardExternalEnvelope(ctx context.Context, env *contract.Envelope, in Input) (FidelityReport, contract.FidelityMeta, error) {
-	baseline, _, err := render.ConvertMarkdownToEnvelope(ctx, in.Title, in.Project, in.TS, in.Markdown)
+func GuardExternalEnvelope(_ context.Context, env *contract.Envelope, in Input) (FidelityReport, contract.FidelityMeta, error) {
+	baseline, _, err := render.ConvertMarkdownStructure(in.Title, in.Project, in.TS, in.Markdown)
 	if err != nil {
 		baseline = nil
 	}

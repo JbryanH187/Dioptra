@@ -189,8 +189,8 @@ func Synthesize(ctx context.Context, cfg Config, in Input) (*Result, error) {
 		in.TS = time.Now().Format(time.RFC3339)
 	}
 
-	// Línea base determinista (0 tokens): fuente canónica de tareas chk-N, código y referencias.
-	baseline, _, baseErr := render.ConvertMarkdownToEnvelope(ctx, in.Title, in.Project, in.TS, in.Markdown)
+	// Línea base determinista (0 tokens, sin D2/Chroma): fuente canónica de tareas chk-N, código y referencias.
+	baseline, _, baseErr := render.ConvertMarkdownStructure(in.Title, in.Project, in.TS, in.Markdown)
 	if baseErr != nil {
 		baseline = nil
 	}

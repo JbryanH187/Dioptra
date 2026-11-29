@@ -952,9 +952,18 @@ dx-report {
               transform var(--motion-duration-slow) var(--motion-easing-emphasized);
 }
 
-.dx-toast > span:first-child {
+.dx-toast > span:first-child,
+.dx-toast-prefix {
   color: var(--color-text-soft);
   white-space: nowrap;
+}
+
+.dx-toast-body {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
 .dx-toast-accent {
@@ -963,6 +972,59 @@ dx-report {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.dx-toast[data-interactive="true"] {
+  border-color: var(--color-accent-ring);
+  box-shadow: var(--shadow-inset), var(--shadow-floating), 0 0 22px -6px var(--color-accent-ring);
+}
+
+.dx-toast-action {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 10px;
+  margin-left: var(--spacing-1);
+  border-radius: var(--rounded-sm);
+  border: var(--border-width) solid var(--color-accent-ring);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-fg);
+  font-family: var(--font-sans);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-semibold);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--motion-duration-fast) var(--motion-easing-standard),
+              transform var(--motion-duration-instant) var(--motion-easing-standard);
+}
+
+.dx-toast-action:hover {
+  background: var(--color-match-bg);
+}
+
+.dx-toast-action:active {
+  transform: scale(0.97);
+}
+
+.dx-toast-close {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--rounded-xs);
+  background: transparent;
+  color: var(--color-text-soft);
+  cursor: pointer;
+}
+
+.dx-toast-close:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text-primary);
 }
 
 /* ==========================================================================
@@ -2556,6 +2618,407 @@ dx-sessions {
 }
 
 /* ==========================================================================
+   v1.3.2 — Vista «Hoy» por defecto, menú «⋯» por carpeta/subcarpeta y
+   tarjetas brillantes sin revisar (protección de foco)
+   ========================================================================== */
+.dx-date-scope-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 0 var(--spacing-3) var(--spacing-2);
+  flex-shrink: 0;
+}
+
+.dx-date-seg-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: var(--rounded-sm);
+  border: var(--border-width) solid var(--color-border-translucent);
+  background: var(--color-surface-sunken);
+  color: var(--color-text-soft);
+  font-family: var(--font-sans);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+  transition: background-color var(--motion-duration-fast) var(--motion-easing-standard),
+              border-color var(--motion-duration-fast) var(--motion-easing-standard),
+              color var(--motion-duration-fast) var(--motion-easing-standard);
+}
+
+.dx-date-seg-btn:hover {
+  border-color: var(--color-border-strong);
+  color: var(--color-text-primary);
+}
+
+.dx-date-seg-btn[aria-pressed="true"] {
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent-ring);
+  color: var(--color-accent-fg);
+  font-weight: var(--fw-semibold);
+}
+
+.dx-date-seg-count {
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  font-variant-numeric: tabular-nums;
+  opacity: 0.88;
+}
+
+.dx-unread-summary-pill {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: var(--border-width) solid var(--color-accent-ring);
+  background: var(--color-accent-soft);
+  color: var(--color-gold-text, var(--color-accent-fg));
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-semibold);
+  cursor: pointer;
+}
+
+.dx-unread-summary-pill:hover {
+  background: var(--color-match-bg);
+}
+
+.dx-unread-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-gold-text, var(--color-accent-fg));
+  box-shadow: 0 0 6px var(--color-accent-fg);
+}
+
+.dx-timeline-state-sub {
+  margin: 0;
+  font-size: var(--fs-caption);
+  color: var(--color-text-soft);
+}
+
+@media (min-width: 1024px) {
+  .dx-shell[data-collapsed="true"] .dx-date-scope-bar,
+  .dx-shell[data-collapsed="true"] .dx-dismissed-bar {
+    display: none;
+  }
+}
+
+.dx-ws-head-row {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background-color: var(--color-surface-base);
+  padding-right: 2px;
+}
+
+[data-theme="light"] .dx-ws-head-row {
+  background-color: var(--color-surface-raised);
+}
+
+.dx-ws-head-row .dx-ws-head {
+  position: static;
+}
+
+.dx-subws-head-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.dx-subws-head-row .dx-subws-head {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.dx-ws-more-btn {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: var(--border-width) solid transparent;
+  border-radius: var(--rounded-xs);
+  background: transparent;
+  color: var(--color-text-soft);
+  cursor: pointer;
+  opacity: 0.72;
+  transition: opacity var(--motion-duration-fast) var(--motion-easing-standard),
+              background-color var(--motion-duration-fast) var(--motion-easing-standard),
+              color var(--motion-duration-fast) var(--motion-easing-standard);
+}
+
+.dx-ws-head-row:hover .dx-ws-more-btn,
+.dx-subws-head-row:hover .dx-ws-more-btn,
+.dx-ws-more-btn:hover,
+.dx-ws-more-btn[aria-expanded="true"],
+.dx-ws-more-btn:focus-visible {
+  opacity: 1;
+  background: var(--color-surface-hover);
+  color: var(--color-text-primary);
+}
+
+.dx-ws-more-btn[aria-expanded="true"] {
+  border-color: var(--color-accent-ring);
+  color: var(--color-accent-fg);
+}
+
+.dx-ws-sort-ind {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  color: var(--color-accent-fg);
+}
+
+.dx-ws-unread-badge {
+  flex: none;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--color-accent-soft);
+  border: var(--border-width) solid var(--color-accent-ring);
+  color: var(--color-gold-text, var(--color-accent-fg));
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: var(--fw-semibold);
+  letter-spacing: 0;
+  text-align: center;
+  box-shadow: 0 0 10px -2px var(--color-accent-ring);
+}
+
+/* Popover de acciones de carpeta/subcarpeta (posicionado vía adoptedStyleSheets) */
+.dx-folder-menu {
+  position: fixed;
+  left: var(--dx-fmenu-left, 16px);
+  top: var(--dx-fmenu-top, 64px);
+  z-index: calc(var(--z-toast, 90) + 5);
+  width: 232px;
+  padding: 6px;
+  border-radius: var(--rounded-sm);
+  background: var(--color-surface-elevated);
+  border: var(--border-width) solid var(--color-border-strong);
+  box-shadow: var(--shadow-inset), var(--shadow-floating);
+  color: var(--color-text-primary);
+  font-size: var(--fs-caption);
+}
+
+.dx-folder-menu[hidden] {
+  display: none;
+}
+
+.dx-fmenu-head {
+  padding: 4px 8px 6px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-semibold);
+  color: var(--color-gold-text, var(--color-accent-fg));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-bottom: var(--border-width) solid var(--color-border-translucent);
+  margin-bottom: 4px;
+}
+
+.dx-fmenu-sec {
+  padding: 4px 8px 2px;
+  font-size: 0.65rem;
+  font-weight: var(--fw-semibold);
+  text-transform: uppercase;
+  letter-spacing: var(--ls-caps);
+  color: var(--color-text-soft);
+}
+
+.dx-fmenu-sep {
+  height: 1px;
+  margin: 4px 2px;
+  background: var(--color-border-translucent);
+}
+
+.dx-fmenu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--rounded-xs);
+  background: transparent;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--fs-caption);
+  text-align: left;
+  cursor: pointer;
+}
+
+.dx-fmenu-item:hover,
+.dx-fmenu-item:focus-visible {
+  background: var(--color-surface-hover);
+}
+
+.dx-fmenu-item[aria-checked="true"] {
+  color: var(--color-accent-fg);
+  font-weight: var(--fw-semibold);
+}
+
+.dx-fmenu-check {
+  width: 13px;
+  text-align: center;
+  font-family: var(--font-mono);
+  color: var(--color-accent-fg);
+  flex: none;
+}
+
+.dx-fmenu-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dx-fmenu-danger {
+  color: var(--color-sev-warning, #E0A84B);
+}
+
+.dx-fmenu-danger:hover {
+  background: var(--color-sev-warning-bg);
+}
+
+/* Barra inferior de carpetas descartadas (restaurables sin perder datos) */
+.dx-dismissed-bar {
+  flex-shrink: 0;
+  padding: 6px var(--spacing-3);
+  border-top: var(--border-width) solid var(--color-border-translucent);
+  background: var(--color-surface-sunken);
+  font-size: var(--fs-micro);
+}
+
+.dx-dismissed-bar[hidden] {
+  display: none;
+}
+
+.dx-dismissed-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+}
+
+.dx-dismissed-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: var(--rounded-xs);
+  background: transparent;
+  color: var(--color-text-soft);
+  font: inherit;
+  cursor: pointer;
+}
+
+.dx-dismissed-toggle:hover {
+  color: var(--color-text-primary);
+}
+
+.dx-dismissed-restore-all {
+  padding: 2px 6px;
+  border: var(--border-width) solid var(--color-border-translucent);
+  border-radius: var(--rounded-xs);
+  background: var(--color-surface-base);
+  color: var(--color-accent-fg);
+  font: inherit;
+  font-weight: var(--fw-semibold);
+  cursor: pointer;
+}
+
+.dx-dismissed-restore-all:hover {
+  border-color: var(--color-accent-ring);
+}
+
+.dx-dismissed-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+  max-height: 84px;
+  overflow-y: auto;
+}
+
+.dx-dismissed-chip {
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: var(--border-width) solid var(--color-border);
+  background: var(--color-surface-base);
+  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  cursor: pointer;
+}
+
+.dx-dismissed-chip:hover {
+  border-color: var(--color-accent-ring);
+  color: var(--color-accent-fg);
+}
+
+/* Brillo visual Reliquia para tarjetas sin abrir / sin revisar */
+@keyframes dx-unread-card-glow {
+  0%, 100% {
+    box-shadow: inset 2px 0 0 var(--color-accent-fg),
+                0 0 0 1px var(--color-accent-ring),
+                0 0 14px -4px var(--color-accent-ring);
+  }
+  50% {
+    box-shadow: inset 3px 0 0 var(--color-gold-text, var(--color-accent-fg)),
+                0 0 0 1px var(--color-accent-fg),
+                0 0 22px -2px var(--color-accent-ring);
+  }
+}
+
+.dx-timeline-item[data-unread="true"] {
+  background: linear-gradient(90deg, var(--color-accent-soft) 0%, transparent 92%);
+  border-color: var(--color-accent-ring);
+  animation: dx-unread-card-glow 2.8s var(--motion-easing-standard) infinite;
+}
+
+.dx-timeline-item[data-unread="true"] .dx-timeline-title {
+  color: var(--color-gold-text, var(--color-text-primary));
+  font-weight: var(--fw-semibold);
+}
+
+.dx-unread-pill {
+  flex: none;
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: var(--rounded-xs);
+  background: var(--color-accent-soft);
+  border: var(--border-width) solid var(--color-accent-ring);
+  color: var(--color-gold-text, var(--color-accent-fg));
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: var(--fw-semibold);
+  letter-spacing: 0.04em;
+}
+
+.dx-rail-item[data-unread="true"] {
+  box-shadow: 0 0 10px var(--color-accent-ring);
+  color: var(--color-gold-text, var(--color-accent-fg));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dx-timeline-item[data-unread="true"] {
+    animation: none;
+    box-shadow: inset 3px 0 0 var(--color-accent-fg), 0 0 0 1px var(--color-accent-ring);
+  }
+}
+
+/* ==========================================================================
    SHARE-01 — Modo Editorial Vectorial de Impresión / PDF (@media print)
    Desbloquea 100dvh + overflow:hidden, oculta cromo lateral/controles y
    preserva texto vectorial seleccionable sin rasterización borrosa.
@@ -2595,6 +3058,7 @@ dx-sessions {
   dx-evidence,
   dx-design-canvas,
   dx-share-menu,
+  .dx-folder-menu,
   .dx-report-header::after {
     display: none !important;
   }

@@ -343,18 +343,30 @@ export class DxShareMenu extends HTMLElement {
   }
 
   connectedCallback() {
-    document.addEventListener('pointerdown', this._onDocPointerDown);
-    document.addEventListener('keydown', this._onDocKeyDown);
-    window.addEventListener('resize', this._onViewportMove);
-    window.addEventListener('scroll', this._onViewportMove, true);
+    this._syncTriggerAria();
   }
 
   disconnectedCallback() {
+    this.close();
+    if (this._flashTimer) clearTimeout(this._flashTimer);
+  }
+
+  _attachOpenListeners() {
+    if (this._listenersAttached) return;
+    this._listenersAttached = true;
+    document.addEventListener('pointerdown', this._onDocPointerDown);
+    document.addEventListener('keydown', this._onDocKeyDown);
+    window.addEventListener('resize', this._onViewportMove, { passive: true });
+    window.addEventListener('scroll', this._onViewportMove, { capture: true, passive: true });
+  }
+
+  _detachOpenListeners() {
+    if (!this._listenersAttached) return;
+    this._listenersAttached = false;
     document.removeEventListener('pointerdown', this._onDocPointerDown);
     document.removeEventListener('keydown', this._onDocKeyDown);
     window.removeEventListener('resize', this._onViewportMove);
     window.removeEventListener('scroll', this._onViewportMove, true);
-    if (this._flashTimer) clearTimeout(this._flashTimer);
   }
 
   get context() {
@@ -463,6 +475,7 @@ export class DxShareMenu extends HTMLElement {
 
   open() {
     this._open = true;
+    this._attachOpenListeners();
     this._triggerBtn.setAttribute('aria-expanded', 'true');
     this._panel.hidden = false;
     this._renderMenu();
@@ -485,8 +498,12 @@ export class DxShareMenu extends HTMLElement {
   }
 
   close() {
-    if (!this._open) return;
+    if (!this._open) {
+      this._detachOpenListeners();
+      return;
+    }
     this._open = false;
+    this._detachOpenListeners();
     this._triggerBtn.setAttribute('aria-expanded', 'false');
     if (typeof this._panel.hidePopover === 'function') {
       try {

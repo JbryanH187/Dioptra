@@ -111,6 +111,16 @@ var schemaMigrations = []schemaMigration{
 				ON canvas_annotations(project_key, canvas_id, status);`)
 		return err
 	}},
+	{8, "índices cubrientes para disksync, proyectos y orden de actividad reciente", func(tx *sql.Tx) error {
+		_, err := tx.Exec(`
+			CREATE INDEX IF NOT EXISTS idx_reports_disksync
+				ON reports(md_rel_path, id, title, project, md_hash);
+			CREATE INDEX IF NOT EXISTS idx_reports_projects_cover
+				ON reports(project_key, ts ASC, updated_at, project, tool, model);
+			CREATE INDEX IF NOT EXISTS idx_reports_activity_sort
+				ON reports(COALESCE(NULLIF(updated_at, ''), ts) DESC, ts DESC);`)
+		return err
+	}},
 }
 
 // LatestSchemaVersion es la versión de esquema que deja Open tras migrar.

@@ -57,7 +57,7 @@ func Open(baseDir string) (*Store, error) {
 	}
 
 	dbPath := filepath.Join(indexDir, "dioptra.db")
-	dsn := "file:" + filepath.ToSlash(dbPath) + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)"
+	dsn := "file:" + filepath.ToSlash(dbPath) + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=temp_store(MEMORY)&_pragma=cache_size(-16000)"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("abriendo SQLite: %w", err)
@@ -68,11 +68,14 @@ func Open(baseDir string) (*Store, error) {
 		baseDir: absBase,
 		db:      db,
 	}
+	prevVer, _ := s.SchemaVersion()
 	if err := s.initSchema(); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
-	s.rescueOversizeDegradedCanvases(context.Background())
+	if prevVer < 8 {
+		s.rescueOversizeDegradedCanvases(context.Background())
+	}
 	return s, nil
 }
 

@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/alecthomas/chroma/v2"
 	"github.com/alecthomas/chroma/v2/lexers"
@@ -12,20 +13,57 @@ import (
 	"dioptra/internal/contract"
 )
 
+var (
+	lexerByLangCache sync.Map // string -> chroma.Lexer
+	lexerByPathCache sync.Map // string -> chroma.Lexer
+)
+
+func cachedLexerByLang(lang string) chroma.Lexer {
+	key := strings.ToLower(strings.TrimSpace(lang))
+	if key != "" {
+		if v, ok := lexerByLangCache.Load(key); ok {
+			return v.(chroma.Lexer)
+		}
+		if l := lexers.Get(key); l != nil {
+			cl := chroma.Coalesce(l)
+			lexerByLangCache.Store(key, cl)
+			return cl
+		}
+	}
+	if v, ok := lexerByLangCache.Load(""); ok {
+		return v.(chroma.Lexer)
+	}
+	fb := chroma.Coalesce(lexers.Fallback)
+	lexerByLangCache.Store("", fb)
+	return fb
+}
+
+func cachedLexerByPath(filePath string) chroma.Lexer {
+	key := strings.TrimSpace(filePath)
+	if key == "" {
+		return nil
+	}
+	if v, ok := lexerByPathCache.Load(key); ok {
+		if v == nil {
+			return nil
+		}
+		return v.(chroma.Lexer)
+	}
+	if l := lexers.Match(key); l != nil {
+		cl := chroma.Coalesce(l)
+		lexerByPathCache.Store(key, cl)
+		return cl
+	}
+	return nil
+}
+
 // TokenizeCode colorea el código en el servidor con Chroma v2 devolviendo líneas
 // de spans compatibles con las clases CSS .syn-* de <dx-code-view> (§2 ADR 1 y §4.5).
 func TokenizeCode(lang, src string) [][]contract.CodeSpan {
 	normalized := strings.ReplaceAll(src, "\r\n", "\n")
 	rawLines := strings.Split(normalized, "\n")
 
-	var lexer chroma.Lexer
-	if strings.TrimSpace(lang) != "" {
-		lexer = lexers.Get(lang)
-	}
-	if lexer == nil {
-		lexer = lexers.Fallback
-	}
-	lexer = chroma.Coalesce(lexer)
+	lexer := cachedLexerByLang(lang)
 
 	iter, err := lexer.Tokenise(nil, normalized)
 	if err != nil {
@@ -207,7 +245,12 @@ func ParseUnifiedDiff(src string) []contract.DiffHunkLine {
 		var spans []contract.CodeSpan
 		for _, tok := range it.Tokens() {
 			if v := strings.TrimRight(tok.Value, "\n"); v != "" {
-				spans = append(spans, contract.CodeSpan{Text: v, Class: mapChromaTokenClass(tok.Type)})
+				cls := mapChromaTokenClass(tok.Type)
+				if len(spans) > 0 && spans[len(spans)-1].Class == cls {
+					spans[len(spans)-1].Text += v
+				} else {
+					spans = append(spans, contract.CodeSpan{Text: v, Class: cls})
+				}
 			}
 		}
 		return spans
@@ -219,8 +262,8 @@ func ParseUnifiedDiff(src string) []contract.DiffHunkLine {
 			strings.HasPrefix(line, "new file mode"), strings.HasPrefix(line, "deleted file mode"):
 			if strings.HasPrefix(line, "+++ ") {
 				path := strings.TrimPrefix(strings.TrimSpace(strings.TrimPrefix(line, "+++ ")), "b/")
-				if l := lexers.Match(path); l != nil {
-					lexer = chroma.Coalesce(l)
+				if cl := cachedLexerByPath(path); cl != nil {
+					lexer = cl
 				}
 			}
 			rows = append(rows, contract.DiffHunkLine{Kind: "hdr", Text: line})

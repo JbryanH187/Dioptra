@@ -3,7 +3,7 @@
 // <dx-app> (§2.1 Shell — Estado global de tema, sidebar redimensionable y HUD)
 // ==========================================================================
 
-import { clearNode, createSheet, el } from './shared.js';
+import { clearNode, createSheet, createUiIcon, el } from './shared.js';
 import './dx-timeline.js';
 // Helper único de severidad (L6); dx-report.js no importa dx-app.js → sin ciclo.
 import { computeMaxSeverity } from './dx-report.js';
@@ -449,20 +449,85 @@ export class DxApp extends HTMLElement {
     }
   }
 
-  notifyToast(prefix, accentText) {
-    this._showToast(prefix, accentText);
+  seedReviewedBaseline(items) {
+    this._timelineEl?.seedReviewedBaseline?.(items);
   }
 
-  _showToast(prefix, accentText) {
+  markReportUnread(id, revision = 1) {
+    this._timelineEl?.markReportUnread?.(id, revision);
+  }
+
+  markReportReviewed(id, revision = 1) {
+    this._timelineEl?.markReportReviewed?.(id, revision);
+  }
+
+  notifyToast(prefix, accentText) {
+    this._showToast({ prefix, accent: accentText, durationMs: 2800 });
+  }
+
+  notifyActionToast({ prefix = '', accent = '', actionLabel = 'Abrir →', reportId = '', durationMs = 8000 } = {}) {
+    this._showToast({ prefix, accent, actionLabel, reportId, durationMs });
+  }
+
+  _hideToast() {
+    if (this._toastTimer) {
+      clearTimeout(this._toastTimer);
+      this._toastTimer = null;
+    }
+    if (this._toastEl) {
+      this._toastEl.dataset.visible = 'false';
+      delete this._toastEl.dataset.interactive;
+    }
+  }
+
+  _showToast({ prefix = '', accent = '', actionLabel = '', reportId = '', durationMs = 2800 } = {}) {
     if (!this._toastEl) return;
     clearNode(this._toastEl);
-    this._toastEl.appendChild(el('span', null, prefix));
-    this._toastEl.appendChild(el('span', { className: 'dx-toast-accent' }, accentText));
+    const textWrap = el(
+      'div',
+      { className: 'dx-toast-body' },
+      prefix ? el('span', { className: 'dx-toast-prefix' }, prefix) : null,
+      el('span', { className: 'dx-toast-accent', title: accent }, accent)
+    );
+    this._toastEl.appendChild(textWrap);
+
+    if (reportId) {
+      this._toastEl.dataset.interactive = 'true';
+      const openBtn = el(
+        'button',
+        { type: 'button', className: 'dx-toast-action' },
+        actionLabel || 'Abrir →'
+      );
+      openBtn.addEventListener('click', () => {
+        this._hideToast();
+        this._timelineEl?.revealAndSelectReport?.(reportId);
+      });
+      const closeBtn = el(
+        'button',
+        { type: 'button', className: 'dx-toast-close', 'aria-label': 'Cerrar aviso', title: 'Cerrar' },
+        createUiIcon('close', 13)
+      );
+      closeBtn.addEventListener('click', () => this._hideToast());
+      this._toastEl.appendChild(openBtn);
+      this._toastEl.appendChild(closeBtn);
+    } else {
+      delete this._toastEl.dataset.interactive;
+    }
+
     this._toastEl.dataset.visible = 'true';
+    this._toastDuration = durationMs;
+    this._armToastTimer(durationMs);
+  }
+
+  _armToastTimer(ms) {
     if (this._toastTimer) clearTimeout(this._toastTimer);
     this._toastTimer = setTimeout(() => {
-      this._toastEl.dataset.visible = 'false';
-    }, 2600);
+      this._toastTimer = null;
+      if (this._toastEl) {
+        this._toastEl.dataset.visible = 'false';
+        delete this._toastEl.dataset.interactive;
+      }
+    }, ms);
   }
 
   _buildLayout() {
@@ -530,6 +595,17 @@ export class DxApp extends HTMLElement {
       role: 'status',
       'aria-live': 'polite',
       dataset: { visible: 'false' }
+    });
+    this._toastEl.addEventListener('mouseenter', () => {
+      if (this._toastTimer) {
+        clearTimeout(this._toastTimer);
+        this._toastTimer = null;
+      }
+    });
+    this._toastEl.addEventListener('mouseleave', () => {
+      if (this._toastEl?.dataset.visible === 'true') {
+        this._armToastTimer(this._toastEl.dataset.interactive === 'true' ? 3500 : 1800);
+      }
     });
 
     this._scrimEl = el('button', { type: 'button', className: 'dx-scrim', 'aria-label': 'Cerrar panel' });

@@ -24,20 +24,29 @@ type ProjectSummary struct {
 // Name es la grafía del primer reporte publicado del grupo.
 func (s *Store) ListProjects(ctx context.Context) ([]ProjectSummary, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT g.gkey,
-		       (SELECT r2.project FROM reports r2
-		          WHERE COALESCE((SELECT canonical_key FROM project_aliases a2 WHERE a2.alias_key = r2.project_key), r2.project_key) = g.gkey
-		          ORDER BY r2.ts ASC LIMIT 1),
+		WITH resolved AS (
+			SELECT r.rowid AS rid,
+			       COALESCE(a.canonical_key, r.project_key) AS gkey,
+			       r.project AS project,
+			       r.ts AS ts,
+			       COALESCE(NULLIF(r.updated_at, ''), r.ts) AS act,
+			       r.tool AS tool,
+			       r.model AS model,
+			       ROW_NUMBER() OVER (
+			         PARTITION BY COALESCE(a.canonical_key, r.project_key)
+			         ORDER BY r.ts ASC, r.rowid ASC
+			       ) AS rn
+			FROM reports r
+			LEFT JOIN project_aliases a ON a.alias_key = r.project_key
+		)
+		SELECT gkey,
+		       COALESCE(MAX(CASE WHEN rn = 1 THEN project END), gkey),
 		       COUNT(*),
-		       MAX(g.act),
-		       COALESCE(GROUP_CONCAT(DISTINCT NULLIF(g.tool, '')), ''),
-		       COALESCE(GROUP_CONCAT(DISTINCT NULLIF(g.model, '')), '')
-		FROM (
-		  SELECT COALESCE(a.canonical_key, r.project_key) AS gkey,
-		         COALESCE(NULLIF(r.updated_at, ''), r.ts) AS act, r.tool AS tool, r.model AS model
-		  FROM reports r LEFT JOIN project_aliases a ON a.alias_key = r.project_key
-		) g
-		GROUP BY g.gkey
+		       MAX(act),
+		       COALESCE(GROUP_CONCAT(DISTINCT NULLIF(tool, '')), ''),
+		       COALESCE(GROUP_CONCAT(DISTINCT NULLIF(model, '')), '')
+		FROM resolved
+		GROUP BY gkey
 		ORDER BY 4 DESC`)
 	if err != nil {
 		return nil, fmt.Errorf("listando proyectos: %w", err)

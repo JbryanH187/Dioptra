@@ -90,6 +90,19 @@ func (s *AppServer) Hub() *SSEHub {
 	return s.hub
 }
 
+var (
+	indexHTMLOnce  sync.Once
+	indexHTMLBytes []byte
+	indexHTMLErr   error
+)
+
+func cachedIndexHTML() ([]byte, error) {
+	indexHTMLOnce.Do(func() {
+		indexHTMLBytes, indexHTMLErr = fs.ReadFile(ui.Assets, "index.html")
+	})
+	return indexHTMLBytes, indexHTMLErr
+}
+
 // ServeHTTP implementa http.Handler. Toda solicitud pasa primero por la
 // guardia anti DNS-rebinding / CSRF (guard.go).
 func (s *AppServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -97,7 +110,7 @@ func (s *AppServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, status, map[string]any{"error": code, "message": msg})
 		return
 	}
-	s.mux.ServeHTTP(w, r)
+	serveWithGzip(w, r, s.mux)
 }
 
 // PublishReport implementa mcpserver.Backend directamente en memoria y notifica vía SSE.
@@ -241,7 +254,7 @@ func (s *AppServer) registerRoutes() {
 			if writeCacheHeaders(w, r, "index.html") {
 				return
 			}
-			indexBytes, err := fs.ReadFile(ui.Assets, "index.html")
+			indexBytes, err := cachedIndexHTML()
 			if err != nil {
 				http.Error(w, "index.html no encontrado", http.StatusInternalServerError)
 				return
@@ -321,7 +334,7 @@ func (s *AppServer) handlePublishReportHTTP(w http.ResponseWriter, r *http.Reque
 
 func (s *AppServer) handleGetReport(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	env, err := s.store.GetEnvelope(r.Context(), id)
+	rawJSON, err := s.store.GetEnvelopeJSON(r.Context(), id)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "reporte no encontrado"})
@@ -330,7 +343,12 @@ func (s *AppServer) handleGetReport(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 		return
 	}
-	writeJSON(w, http.StatusOK, env)
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(rawJSON)
+	_, _ = w.Write([]byte{'\n'})
 }
 
 func (s *AppServer) handleGetReportState(w http.ResponseWriter, r *http.Request) {

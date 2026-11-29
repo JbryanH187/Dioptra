@@ -2,6 +2,8 @@
 // DioptraEngine Viewer — ui/app.js
 // Punto de entrada productivo: conecta <dx-app> a la API Go, SSE (/api/events)
 // y persistencia bidireccional de casillas (PATCH /api/reports/{id}/check).
+// v1.3.2: Cero robo de foco al llegar reportes nuevos/actualizados por SSE;
+// muestra Toast interactivo con acción directa y marca las tarjetas sin revisar.
 // ==========================================================================
 
 import './components/index.js';
@@ -26,8 +28,8 @@ const EMPTY_WELCOME_ENVELOPE = {
       {
         t: 'callout',
         sev: 'info',
-        title: 'Actualización instantánea sin recargar página',
-        body: 'En cuanto llegue el primer documento, aparecerá automáticamente en la barra lateral izquierda y se abrirá en este lienzo.'
+        title: 'Notificaciones sin pérdida de foco',
+        body: 'Cuando llegue un nuevo reporte aparecerá un aviso con acceso directo y su tarjeta brillará en la barra lateral hasta que decidas abrirlo.'
       }
     ]
   }
@@ -41,10 +43,16 @@ const bootStartedAt = Date.now();
 let lastTimelineSignature = '';
 let displayRequestSeq = 0;
 let syncInFlight = null;
-// Estado del SSE en ESTA pestaña: con el stream sano el sondeo de respaldo pasa de 5 s a 60 s.
+// Estado del SSE propio o de la pestaña líder (compartido por BroadcastChannel)
 let sseHealthy = false;
+let leaderSseHealthy = false;
 let lastSyncAt = 0;
+let lastFocusSyncAt = 0;
 const liveChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('dioptra-live') : null;
+
+function isAnySseHealthy() {
+  return sseHealthy || leaderSseHealthy;
+}
 
 function getRequestedReportId() {
   try {
@@ -99,26 +107,48 @@ async function fetchReportAndDisplay(id, { preserveScroll = false } = {}) {
   const envelope = await fetchJSONNoStore(`/api/reports/${encodeURIComponent(id)}`);
   if (seq !== displayRequestSeq) return;
   app.displayEnvelope(id, envelope, { preserveScroll });
+  app.markReportReviewed?.(id, Number(envelope?.report?.revision) || 1);
   syncUrlReportParam(id);
+}
+
+function hasFocusedUserReport() {
+  const cur = app?.activeReportId || '';
+  return Boolean(cur && cur !== 'welcome');
 }
 
 async function handlePublishedSummary(summary) {
   if (!summary?.id || inFlightPublishIds.has(summary.id)) return;
   const isFresh = !knownReportIds.has(summary.id) || app.activeReportId !== summary.id;
-  app.upsertTimelineSummary(summary, true);
+  knownReportIds.add(summary.id);
+  knownRevisions.set(summary.id, revisionKey(summary));
+
+  // Si el usuario aún está en la pantalla vacía de bienvenida, sí mostramos el primer reporte;
+  // en cualquier otro caso NO le robamos el foco: marcamos la card sin revisar y lanzamos Toast con botón.
+  if (!hasFocusedUserReport()) {
+    app.upsertTimelineSummary(summary, true);
+    lastTimelineSignature = '';
+    inFlightPublishIds.add(summary.id);
+    try {
+      await fetchReportAndDisplay(summary.id);
+    } finally {
+      inFlightPublishIds.delete(summary.id);
+    }
+    return;
+  }
+
+  app.upsertTimelineSummary(summary, false);
+  app.markReportUnread?.(summary.id, Number(summary.revision) || 1);
   lastTimelineSignature = '';
   if (!isFresh) return;
 
-  inFlightPublishIds.add(summary.id);
-  try {
-    await fetchReportAndDisplay(summary.id);
-    knownReportIds.add(summary.id);
-    knownRevisions.set(summary.id, revisionKey(summary));
-    app.notifyToast('Nuevo reporte publicado:', summary.title || summary.id);
-    document.querySelector('dx-timeline')?.celebrate?.();
-  } finally {
-    inFlightPublishIds.delete(summary.id);
-  }
+  const projTag = summary.project ? `[${summary.project}] ` : '';
+  app.notifyActionToast?.({
+    prefix: 'Nuevo reporte:',
+    accent: `${projTag}${summary.title || summary.id}`,
+    actionLabel: 'Abrir →',
+    reportId: summary.id
+  });
+  document.querySelector('dx-timeline')?.celebrate?.();
 }
 
 async function handleUpdatedSummary(summary, source) {
@@ -129,25 +159,37 @@ async function handleUpdatedSummary(summary, source) {
 
   knownReportIds.add(summary.id);
   knownRevisions.set(summary.id, nextRevKey);
-  app.upsertTimelineSummary(summary, isPublishUpdate);
+  app.upsertTimelineSummary(summary, false);
   lastTimelineSignature = '';
 
   if (source === 'check') return;
-  if (isPublishUpdate) {
-    const sameReport = app.activeReportId === summary.id;
-    await fetchReportAndDisplay(summary.id, { preserveScroll: sameReport });
-    if (changed) {
+  const sameReport = app.activeReportId === summary.id;
+
+  if (sameReport) {
+    // El usuario ya está leyendo este mismo reporte: refrescar en sitio conservando scroll
+    await fetchReportAndDisplay(summary.id, { preserveScroll: true });
+    if (isPublishUpdate && changed) {
       const revTag = Number(summary.revision) > 1 ? ` (rev ${summary.revision})` : '';
       app.notifyToast(`Reporte actualizado${revTag}:`, summary.lastChange || summary.title || summary.id);
     }
     return;
   }
-  if (app.activeReportId === summary.id) {
-    await fetchReportAndDisplay(summary.id, { preserveScroll: true });
+
+  // El usuario está enfocado en otro documento: NO cambiar de reporte; iluminar la card y mostrar Toast con botón
+  if (isPublishUpdate && changed) {
+    app.markReportUnread?.(summary.id, Number(summary.revision) || 1);
+    const revTag = Number(summary.revision) > 1 ? ` (rev ${summary.revision})` : '';
+    const projTag = summary.project ? `[${summary.project}] ` : '';
+    app.notifyActionToast?.({
+      prefix: `Actualizado${revTag}:`,
+      accent: `${projTag}${summary.lastChange || summary.title || summary.id}`,
+      actionLabel: 'Ver cambios →',
+      reportId: summary.id
+    });
   }
 }
 
-async function syncReportsFromServer({ autoOpenNew = true } = {}) {
+async function syncReportsFromServer() {
   if (!app) return;
   if (syncInFlight) return syncInFlight;
 
@@ -165,50 +207,46 @@ async function syncReportsFromServer({ autoOpenNew = true } = {}) {
       });
       const sig = computeItemsSignature(items);
 
-      if (autoOpenNew && (newItems.length > 0 || updatedItems.length > 0)) {
-        const candidates = newItems.length > 0 ? newItems : updatedItems;
-        const isUpdateOnly = newItems.length === 0;
-        candidates.sort((a, b) => new Date(b.updatedAt || b.ts).getTime() - new Date(a.updatedAt || a.ts).getTime());
-        const target = candidates[0];
-        if (!inFlightPublishIds.has(target.id)) {
-          inFlightPublishIds.add(target.id);
-          try {
-            const sameReport = app.activeReportId === target.id;
-            app.setTimelineSummaries(items, target.id);
-            lastTimelineSignature = sig;
-            await fetchReportAndDisplay(target.id, { preserveScroll: isUpdateOnly && sameReport });
-            for (const it of items) {
-              if (it?.id) {
-                knownReportIds.add(it.id);
-                knownRevisions.set(it.id, revisionKey(it));
-              }
-            }
-            if (isUpdateOnly) {
-              app.notifyToast(`Reporte actualizado (rev ${target.revision}):`, target.lastChange || target.title || target.id);
-            } else {
-              app.notifyToast('Nuevo reporte publicado:', target.title || target.id);
-              document.querySelector('dx-timeline')?.celebrate?.();
-            }
-          } finally {
-            inFlightPublishIds.delete(target.id);
-          }
-        }
-        return;
-      }
-
       for (const it of items) {
         if (it?.id) {
           knownReportIds.add(it.id);
           knownRevisions.set(it.id, revisionKey(it));
         }
       }
+
+      if (newItems.length > 0 || updatedItems.length > 0) {
+        for (const ni of newItems) {
+          if (ni.id !== app.activeReportId) app.markReportUnread?.(ni.id, Number(ni.revision) || 1);
+        }
+        for (const ui of updatedItems) {
+          if (ui.id !== app.activeReportId) app.markReportUnread?.(ui.id, Number(ui.revision) || 1);
+        }
+        const candidates = [...newItems, ...updatedItems].sort(
+          (a, b) => new Date(b.updatedAt || b.ts).getTime() - new Date(a.updatedAt || a.ts).getTime()
+        );
+        const latest = candidates[0];
+        if (latest && latest.id === app.activeReportId) {
+          await fetchReportAndDisplay(latest.id, { preserveScroll: true });
+        } else if (latest && hasFocusedUserReport()) {
+          const isNew = newItems.some((x) => x.id === latest.id);
+          const projTag = latest.project ? `[${latest.project}] ` : '';
+          app.notifyActionToast?.({
+            prefix: isNew ? 'Nuevo reporte:' : `Actualizado (rev ${latest.revision || 1}):`,
+            accent: `${projTag}${latest.title || latest.id}`,
+            actionLabel: 'Abrir →',
+            reportId: latest.id
+          });
+          if (isNew) document.querySelector('dx-timeline')?.celebrate?.();
+        }
+      }
+
       if (sig !== lastTimelineSignature) {
         const keepId = app.activeReportId && items.some((it) => it.id === app.activeReportId)
           ? app.activeReportId
           : items[0].id;
         app.setTimelineSummaries(items, keepId);
         lastTimelineSignature = sig;
-        if (!app.activeReportId || app.activeReportId === 'welcome') {
+        if (!hasFocusedUserReport()) {
           await fetchReportAndDisplay(keepId);
         }
       }
@@ -233,8 +271,6 @@ async function loadWorkspaceMeta() {
   }
 }
 
-// Carga inicial aislada: reinvocable desde el «Reintentar» del timeline sin
-// duplicar listeners ni la suscripción en vivo (que viven en bootstrap()).
 async function loadReports() {
   let listReady = false;
   try {
@@ -257,6 +293,7 @@ async function loadReports() {
           knownRevisions.set(it.id, revisionKey(it));
         }
       }
+      app.seedReviewedBaseline?.(items);
       const requested = getRequestedReportId();
       const initialId = requested && items.some((it) => it.id === requested)
         ? requested
@@ -267,7 +304,6 @@ async function loadReports() {
     }
   } catch (err) {
     app.notifyToast('Error de conexión con servidor local:', String(err.message || err));
-    // Solo si falló la lista; un fallo del detalle no debe ocultar el timeline.
     if (!listReady) app.setTimelineState?.('error', { onRetry: () => loadReports() });
   }
 }
@@ -292,7 +328,6 @@ async function bootstrap() {
     app.openDesignCanvas?.(reqCanvas.project, reqCanvas.canvas);
   }
 
-  // Selección manual desde <dx-timeline>
   app.addEventListener('dx-select-report', async (e) => {
     const id = e.detail?.id;
     if (!id) return;
@@ -304,7 +339,6 @@ async function bootstrap() {
     }
   });
 
-  // Persistencia bidireccional de casillas de <dx-action-checklist> -> SQLite + archivo .md
   app.addEventListener('dx-check', async (e) => {
     const activeId = app.activeReportId;
     const checkId = e.detail?.id;
@@ -325,7 +359,6 @@ async function bootstrap() {
     }
   });
 
-  // Suscripción en vivo (SSE con reconexión + resync al despertar/enfocar + canal multi-pestaña)
   connectLiveUpdates();
 }
 
@@ -358,10 +391,11 @@ function startLocalSSEStream() {
 
     stream.addEventListener('open', () => {
       sseHealthy = true;
+      liveChannel?.postMessage({ type: 'sse_status', healthy: true });
       retryDelayMs = 1500;
       if (hasOpenedOnce || Date.now() - bootStartedAt > 1500) {
         liveChannel?.postMessage({ type: 'sse_reconnected' });
-        void syncReportsFromServer({ autoOpenNew: true });
+        void syncReportsFromServer();
       }
       hasOpenedOnce = true;
     });
@@ -375,7 +409,7 @@ function startLocalSSEStream() {
         await handlePublishedSummary(summary);
       } catch (err) {
         console.warn('Dioptra: error procesando report_published:', err);
-        void syncReportsFromServer({ autoOpenNew: true });
+        void syncReportsFromServer();
       }
     });
 
@@ -424,6 +458,7 @@ function startLocalSSEStream() {
 
     stream.addEventListener('error', () => {
       sseHealthy = false;
+      liveChannel?.postMessage({ type: 'sse_status', healthy: false });
       if (closed) return;
       if (stream.readyState === EventSource.CLOSED) {
         try { stream.close(); } catch { /* noop */ }
@@ -437,6 +472,8 @@ function startLocalSSEStream() {
 
   return () => {
     closed = true;
+    sseHealthy = false;
+    liveChannel?.postMessage({ type: 'sse_status', healthy: false });
     if (reconnectTimer) {
       clearTimeout(reconnectTimer);
       reconnectTimer = null;
@@ -448,18 +485,29 @@ function startLocalSSEStream() {
   };
 }
 
+function syncOnFocusThrottled() {
+  const now = Date.now();
+  if (now - lastFocusSyncAt < 1500) return;
+  lastFocusSyncAt = now;
+  void syncReportsFromServer();
+}
+
 function connectLiveUpdates() {
   if (liveChannel) {
     liveChannel.addEventListener('message', async (ev) => {
       const msg = ev.data;
       if (!msg || typeof msg !== 'object') return;
       try {
-        if (msg.type === 'report_published' && msg.summary?.id) {
+        if (msg.type === 'sse_status') {
+          leaderSseHealthy = Boolean(msg.healthy);
+        } else if (msg.type === 'sse_ping' && sseHealthy) {
+          liveChannel.postMessage({ type: 'sse_status', healthy: true });
+        } else if (msg.type === 'report_published' && msg.summary?.id) {
           await handlePublishedSummary(msg.summary);
         } else if (msg.type === 'report_updated' && msg.summary?.id) {
           await handleUpdatedSummary(msg.summary, msg.source);
         } else if (msg.type === 'sse_reconnected') {
-          await Promise.all([loadWorkspaceMeta(), syncReportsFromServer({ autoOpenNew: true })]);
+          await Promise.all([loadWorkspaceMeta(), syncReportsFromServer()]);
         } else if (msg.type === 'workspaces_updated') {
           await loadWorkspaceMeta();
         } else if (msg.type === 'canvas_updated') {
@@ -469,13 +517,12 @@ function connectLiveUpdates() {
         }
       } catch (err) {
         console.warn('Dioptra: error procesando mensaje multi-pestaña:', err);
-        void syncReportsFromServer({ autoOpenNew: true });
+        void syncReportsFromServer();
       }
     });
+    liveChannel.postMessage({ type: 'sse_ping' });
   }
 
-  // Una sola pestaña líder sostiene la conexión SSE cuando Web Locks está disponible
-  // para no agotar el límite HTTP/1.1 de 6 conexiones por origen al abrir múltiples reportes.
   let stopLeaderSSE = null;
   let releaseLeaderLock = null;
   if (navigator?.locks?.request && liveChannel) {
@@ -504,25 +551,23 @@ function connectLiveUpdates() {
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
-      void syncReportsFromServer({ autoOpenNew: true });
+      syncOnFocusThrottled();
     }
   });
   window.addEventListener('focus', () => {
-    void syncReportsFromServer({ autoOpenNew: true });
+    syncOnFocusThrottled();
   });
   window.addEventListener('pageshow', (e) => {
     if (e.persisted) {
-      void syncReportsFromServer({ autoOpenNew: true });
+      syncOnFocusThrottled();
     }
   });
 
-  // Respaldo mientras la pestaña está visible: cada 5 s si el SSE no está sano en
-  // esta pestaña; si lo está, solo una red de seguridad cada 60 s (socket congelado).
   setInterval(() => {
     if (document.visibilityState !== 'visible') return;
-    if (sseHealthy && Date.now() - lastSyncAt < 60000) return;
+    if (isAnySseHealthy() && Date.now() - lastSyncAt < 60000) return;
     lastSyncAt = Date.now();
-    void syncReportsFromServer({ autoOpenNew: true });
+    void syncReportsFromServer();
   }, 5000);
 }
 

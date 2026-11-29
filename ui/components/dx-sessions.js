@@ -33,6 +33,7 @@ export class DxSessions extends HTMLElement {
     this._list = [];
     this._activeProject = '';
     this._open = true;
+    this._inFlight = false;
     this._onVisibility = () => {
       if (document.visibilityState === 'visible') this._load();
     };
@@ -43,7 +44,7 @@ export class DxSessions extends HTMLElement {
     if (document.documentElement?.dataset?.dxMode === 'preview') return;
     this._load();
     this._timer = setInterval(() => {
-      if (document.visibilityState === 'visible') this._load();
+      if (document.visibilityState === 'visible' && !this.closest('[inert]')) this._load();
     }, POLL_MS);
     document.addEventListener('visibilitychange', this._onVisibility);
   }
@@ -61,6 +62,8 @@ export class DxSessions extends HTMLElement {
   }
 
   async _load() {
+    if (this._inFlight) return;
+    this._inFlight = true;
     try {
       const resp = await fetch('/api/sessions', { cache: 'no-store', headers: { Accept: 'application/json' } });
       if (!resp.ok) return;
@@ -83,6 +86,8 @@ export class DxSessions extends HTMLElement {
       this._render(list);
     } catch {
       // Sin servidor o sin red local: el panel simplemente no aparece.
+    } finally {
+      this._inFlight = false;
     }
   }
 

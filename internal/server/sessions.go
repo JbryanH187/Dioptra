@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"dioptra/internal/roots"
@@ -17,7 +18,7 @@ import (
 // Vista "Sesiones" (adaptación de Gentle Tower): lista las sesiones abiertas de
 // Genius Shell / Gentle Shell leyendo sus archivos de estado universales
 // `gentle-shell.agent-status/v1` (<home>/agent-status/<sha256(sesión)>.json).
-// Solo lectura, local y acotada.
+// Solo lectura, local, acotada y con caché por (mtime, size) para 0 I/O redundante en sondeos.
 
 const (
 	agentStatusSchema   = "gentle-shell.agent-status/v1"
@@ -67,6 +68,93 @@ type agentStatusFile struct {
 	UpdatedAt string          `json:"updatedAt"`
 }
 
+type cachedStatusEntry struct {
+	modNano int64
+	size    int64
+	valid   bool
+	parsed  agentStatusFile
+}
+
+type cachedTitleEntry struct {
+	modNano int64
+	size    int64
+	title   string
+}
+
+var (
+	sessionFileCacheMu sync.Mutex
+	statusFileCache    = make(map[string]cachedStatusEntry, 64)
+	sessionTitleCache  = make(map[string]cachedTitleEntry, 128)
+
+	rootsCacheMu   sync.Mutex
+	rootsCachePath string
+	rootsCacheMod  int64
+	rootsCacheSize int64
+	rootsCacheReg  *roots.Registry
+)
+
+func loadCachedStatusFile(fullPath string, info os.FileInfo) (agentStatusFile, bool) {
+	modNano := info.ModTime().UnixNano()
+	size := info.Size()
+
+	sessionFileCacheMu.Lock()
+	if hit, ok := statusFileCache[fullPath]; ok && hit.modNano == modNano && hit.size == size {
+		sessionFileCacheMu.Unlock()
+		return hit.parsed, hit.valid
+	}
+	sessionFileCacheMu.Unlock()
+
+	raw, err := os.ReadFile(fullPath)
+	if err != nil {
+		return agentStatusFile{}, false
+	}
+	var f agentStatusFile
+	valid := json.Unmarshal(raw, &f) == nil && f.Schema == agentStatusSchema && f.Session != ""
+
+	sessionFileCacheMu.Lock()
+	if len(statusFileCache) > 512 {
+		statusFileCache = make(map[string]cachedStatusEntry, 64)
+	}
+	statusFileCache[fullPath] = cachedStatusEntry{
+		modNano: modNano,
+		size:    size,
+		valid:   valid,
+		parsed:  f,
+	}
+	sessionFileCacheMu.Unlock()
+	return f, valid
+}
+
+func loadCachedRoots(baseDir string) *roots.Registry {
+	rPath := roots.FilePath(baseDir)
+	info, err := os.Stat(rPath)
+	if err != nil {
+		return nil
+	}
+	modNano := info.ModTime().UnixNano()
+	size := info.Size()
+
+	rootsCacheMu.Lock()
+	if rootsCacheReg != nil && rootsCachePath == rPath && rootsCacheMod == modNano && rootsCacheSize == size {
+		reg := rootsCacheReg
+		rootsCacheMu.Unlock()
+		return reg
+	}
+	rootsCacheMu.Unlock()
+
+	loaded, err := roots.Load(baseDir)
+	if err != nil {
+		return nil
+	}
+	rootsCacheMu.Lock()
+	rootsCachePath = rPath
+	rootsCacheMod = modNano
+	rootsCacheSize = size
+	rootsCacheReg = loaded
+	rootsCacheMu.Unlock()
+	return loaded
+}
+
 // sessionStatusDirs: directorios donde buscar estados. DIOPTRA_SESSION_DIRS
 // (separados por el separador de rutas del SO) reemplaza los predeterminados.
 func sessionStatusDirs() []string {
@@ -99,12 +187,9 @@ func ReadAgentSessions(dirs []string, now time.Time) []AgentSession {
 			if err != nil || !info.Mode().IsRegular() || info.Size() > maxStatusFileBytes {
 				continue
 			}
-			raw, err := os.ReadFile(filepath.Join(dir, e.Name()))
-			if err != nil {
-				continue
-			}
-			var f agentStatusFile
-			if json.Unmarshal(raw, &f) != nil || f.Schema != agentStatusSchema || f.Session == "" {
+			fullPath := filepath.Join(dir, e.Name())
+			f, ok := loadCachedStatusFile(fullPath, info)
+			if !ok {
 				continue
 			}
 			updated, err := time.Parse(time.RFC3339, f.UpdatedAt)
@@ -214,6 +299,16 @@ func readGeniusSessionTitle(statusDir, sessionID string) string {
 	if err != nil || !info.Mode().IsRegular() || info.Size() > maxSessionTitleRead {
 		return ""
 	}
+	modNano := info.ModTime().UnixNano()
+	size := info.Size()
+
+	sessionFileCacheMu.Lock()
+	if hit, ok := sessionTitleCache[sessFile]; ok && hit.modNano == modNano && hit.size == size {
+		sessionFileCacheMu.Unlock()
+		return hit.title
+	}
+	sessionFileCacheMu.Unlock()
+
 	raw, err := os.ReadFile(sessFile)
 	if err != nil {
 		return ""
@@ -221,43 +316,75 @@ func readGeniusSessionTitle(statusDir, sessionID string) string {
 	var doc struct {
 		Title string `json:"title"`
 	}
-	if json.Unmarshal(raw, &doc) != nil {
-		return ""
+	title := ""
+	if json.Unmarshal(raw, &doc) == nil {
+		title = strings.TrimSpace(doc.Title)
 	}
-	return strings.TrimSpace(doc.Title)
+
+	sessionFileCacheMu.Lock()
+	if len(sessionTitleCache) > 512 {
+		sessionTitleCache = make(map[string]cachedTitleEntry, 64)
+	}
+	sessionTitleCache[sessFile] = cachedTitleEntry{modNano: modNano, size: size, title: title}
+	sessionFileCacheMu.Unlock()
+	return title
 }
 
 func (s *AppServer) enrichAgentSessions(ctx context.Context, list []AgentSession) {
 	if len(list) == 0 || s.store == nil {
 		return
 	}
-	var reg *roots.Registry
-	if loaded, err := roots.Load(s.store.BaseDir()); err == nil {
-		reg = loaded
+	reg := loadCachedRoots(s.store.BaseDir())
+	var rootEntries []roots.Entry
+	if reg != nil {
+		rootEntries = reg.List()
 	}
+
+	// Cargar mapas una sola vez por petición en lugar de 2N-4N consultas SQLite en bucle
+	aliasMap := make(map[string]string)
+	if aliases, err := s.store.ListProjectAliases(ctx); err == nil {
+		for _, a := range aliases {
+			aliasMap[a.AliasKey] = a.CanonicalKey
+		}
+	}
+	parentMap := make(map[string]string)
+	if groups, err := s.store.ListWorkspaceGroups(ctx); err == nil {
+		for _, g := range groups {
+			parentMap[g.ProjectKey] = g.ParentKey
+		}
+	}
+
 	for i := range list {
 		proj := list[i].Project
-		if reg != nil && list[i].Cwd != "" {
-			if matched := matchRootProject(reg, list[i].Cwd); matched != "" {
+		if len(rootEntries) > 0 && list[i].Cwd != "" {
+			if matched := matchRootProjectEntries(rootEntries, list[i].Cwd); matched != "" {
 				proj = matched
 			}
 		}
-		canonical := s.store.ResolveProjectKey(ctx, proj)
-		if canonical == "" {
-			canonical = store.ProjectKey(proj)
+		key := store.ProjectKey(proj)
+		canonical := key
+		if mapped, ok := aliasMap[key]; ok && mapped != "" {
+			canonical = mapped
 		}
 		list[i].CanonicalProject = canonical
-		if parent := s.store.ParentWorkspaceOf(ctx, canonical); parent != "" {
+		if parent, ok := parentMap[canonical]; ok && parent != "" {
 			list[i].ParentWorkspace = parent
 		}
 	}
 }
 
 func matchRootProject(reg *roots.Registry, cwd string) string {
+	if reg == nil {
+		return ""
+	}
+	return matchRootProjectEntries(reg.List(), cwd)
+}
+
+func matchRootProjectEntries(entries []roots.Entry, cwd string) string {
 	cleanCwd := strings.ToLower(filepath.Clean(cwd))
 	bestProject := ""
 	bestLen := 0
-	for _, e := range reg.List() {
+	for _, e := range entries {
 		cleanRoot := strings.ToLower(filepath.Clean(e.Path))
 		if cleanCwd == cleanRoot || strings.HasPrefix(cleanCwd, cleanRoot+string(filepath.Separator)) {
 			if len(cleanRoot) > bestLen {
@@ -275,5 +402,5 @@ func (s *AppServer) handleListSessions(w http.ResponseWriter, r *http.Request) {
 		sessions = []AgentSession{}
 	}
 	s.enrichAgentSessions(r.Context(), sessions)
-	writeJSON(w, http.StatusOK, map[string]any{"sessions": sessions, "count": len(sessions)})
+	writeJSON(w, http.StatusOK, map[string]any{"sessions": sessions})
 }

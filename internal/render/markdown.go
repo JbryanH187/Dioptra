@@ -70,10 +70,11 @@ func ParseFrontmatter(md string) FrontmatterMeta {
 	return meta
 }
 
-// ConvertMarkdownToEnvelope transforma determinísticamente un documento Markdown
-// al sobre JSON del Contrato B usando Goldmark (GFM) + Chroma + D2 en milisegundos
-// y con 0 consumo de tokens de LLM.
-func ConvertMarkdownToEnvelope(ctx context.Context, title, project, ts, mdContent string) (*contract.Envelope, []contract.Warning, error) {
+// ConvertMarkdownStructure construye y normaliza la estructura determinista del
+// Contrato B con Goldmark (GFM) sin ejecutar aún Chroma ni D2 (`EnrichBlocks`).
+// Útil como línea base ultrarrápida para el Guardián de Fidelidad (`GuardExternalEnvelope`
+// y `Synthesize`), evitando compilar diagramas D2 y colorear código por duplicado.
+func ConvertMarkdownStructure(title, project, ts, mdContent string) (*contract.Envelope, []contract.Warning, error) {
 	fm := ParseFrontmatter(mdContent)
 	if strings.TrimSpace(title) == "" {
 		title = fm.Title
@@ -115,7 +116,14 @@ func ConvertMarkdownToEnvelope(ctx context.Context, title, project, ts, mdConten
 		},
 	}
 
-	env, warnings, err := contract.ValidateAndNormalizeMap(rootMap)
+	return contract.ValidateAndNormalizeMap(rootMap)
+}
+
+// ConvertMarkdownToEnvelope transforma determinísticamente un documento Markdown
+// al sobre JSON del Contrato B usando Goldmark (GFM) + Chroma + D2 en milisegundos
+// y con 0 consumo de tokens de LLM.
+func ConvertMarkdownToEnvelope(ctx context.Context, title, project, ts, mdContent string) (*contract.Envelope, []contract.Warning, error) {
+	env, warnings, err := ConvertMarkdownStructure(title, project, ts, mdContent)
 	if err != nil {
 		return nil, nil, err
 	}

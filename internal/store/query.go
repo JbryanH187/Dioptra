@@ -179,6 +179,32 @@ func (s *Store) GetEnvelope(ctx context.Context, id string) (*contract.Envelope,
 	return rebuilt, nil
 }
 
+// GetEnvelopeJSON devuelve directamente los bytes JSON precompilados de `envelope_json` cuando están íntegros
+// y sincronizados con la revisión actual, evitando deserializar y re-serializar megabytes de tokens Chroma y SVGs D2.
+func (s *Store) GetEnvelopeJSON(ctx context.Context, id string) ([]byte, error) {
+	var envJSON string
+	var revision int
+	err := s.db.QueryRowContext(ctx, `SELECT envelope_json, revision FROM reports WHERE id = ?`, id).Scan(&envJSON, &revision)
+	if err != nil {
+		return nil, err
+	}
+	if revision < 1 {
+		revision = 1
+	}
+	trimmed := strings.TrimSpace(envJSON)
+	if strings.HasPrefix(trimmed, `{"v":1,"report":{`) && strings.Contains(trimmed, `"title":"`) && !strings.Contains(trimmed, `"title":""`) {
+		revMatch := revision == 1 || strings.Contains(trimmed, fmt.Sprintf(`"revision":%d`, revision))
+		if revMatch && json.Valid([]byte(trimmed)) {
+			return []byte(trimmed), nil
+		}
+	}
+	env, err := s.GetEnvelope(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(env)
+}
+
 // GetReportState devuelve los metadatos, el Markdown vivo y las casillas aprobadas/pendientes.
 func (s *Store) GetReportState(ctx context.Context, id string) (*ReportState, error) {
 	var summary contract.ReportSummary
