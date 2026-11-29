@@ -45,6 +45,7 @@ document.addEventListener('DOMContentLoaded', () => {
 - `<iframe sandbox="allow-scripts">` (origen `null`); raíz del `.dc.html` = `w × h` exacto de `canvas.json`.
 - **OK:** CSS/JS inline, `./support.js`, Google Fonts (`fonts.googleapis.com`/`fonts.gstatic.com`), imágenes locales/`https:`/`data:`/`blob:`, `<a href="Otra.dc.html">`.
 - **Bloqueado:** `fetch`/`XHR` externos (`connect-src 'none'`), `<script src="https://...">`, rutas fuera de `dir_path`.
+- **Animaciones (opt-in):** como los CDNs de JS están bloqueados, si y solo si una pantalla interactiva amerita movimiento sin librerías, apóyate en **`empty-library-animation-skill`** (60 FPS compositor-only + WAAPI/CSS; omítela si no aporta valor).
 
 ## 3. Flujo MCP
 

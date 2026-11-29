@@ -14,6 +14,7 @@ import (
 	"dioptra/internal/contract"
 	"dioptra/internal/e2e"
 	"dioptra/internal/layoutagent"
+	"dioptra/internal/store"
 )
 
 type fakeBackend struct {
@@ -266,5 +267,148 @@ func TestHTTPBridgeBackend_RoundTrip(t *testing.T) {
 	st, err := bridge.GetReportState(ctx, GetReportStateInput{ID: "r_bridge01"})
 	if err != nil || st.ID != "r_bridge01" {
 		t.Fatalf("GetReportState: out=%+v err=%v", st, err)
+	}
+}
+
+type fakeCanvasBackend struct {
+	fakeBackend
+	annotations []store.CanvasAnnotation
+}
+
+func (f *fakeCanvasBackend) CanvasRegister(_ context.Context, in CanvasRegisterInput) (*CanvasRegisterOutput, error) {
+	return &CanvasRegisterOutput{
+		OK:  true,
+		URL: "http://127.0.0.1:7474/?project=" + in.Project + "&canvas=" + in.CanvasID,
+		Canvas: store.DesignCanvas{
+			ProjectKey: in.Project,
+			CanvasID:   in.CanvasID,
+			Title:      in.Title,
+			DirPath:    in.DirPath,
+			EntryJSON:  "project/canvas.json",
+		},
+	}, nil
+}
+
+func (f *fakeCanvasBackend) CanvasList(_ context.Context, in CanvasListInput) (*CanvasListOutput, error) {
+	return &CanvasListOutput{
+		Count: 1,
+		Canvases: []store.DesignCanvas{{
+			ProjectKey:      in.Project,
+			CanvasID:        "mejoras-tui",
+			Title:           "Mejoras TUI",
+			OpenAnnotations: len(f.annotations),
+		}},
+	}, nil
+}
+
+func (f *fakeCanvasBackend) CanvasGetFeedback(_ context.Context, in CanvasFeedbackInput) (*CanvasFeedbackOutput, error) {
+	return &CanvasFeedbackOutput{
+		Project:     in.Project,
+		CanvasID:    in.CanvasID,
+		Count:       len(f.annotations),
+		Annotations: f.annotations,
+		Summary:     "3 anotaciones abiertas",
+	}, nil
+}
+
+func (f *fakeCanvasBackend) CanvasResolveFeedback(_ context.Context, in CanvasResolveInput) (*CanvasResolveOutput, error) {
+	for i := range f.annotations {
+		if f.annotations[i].ID == in.AnnotationID {
+			f.annotations[i].Status = in.Status
+			if f.annotations[i].Status == "" {
+				f.annotations[i].Status = "applied"
+			}
+			f.annotations[i].ResolutionNote = in.Note
+			return &CanvasResolveOutput{OK: true, Annotation: f.annotations[i]}, nil
+		}
+	}
+	return &CanvasResolveOutput{
+		OK: true,
+		Annotation: store.CanvasAnnotation{
+			ID:         in.AnnotationID,
+			ProjectKey: in.Project,
+			CanvasID:   in.CanvasID,
+			Kind:       "pin",
+			Geometry:   map[string]any{},
+			Status:     "applied",
+		},
+	}, nil
+}
+
+func TestNewMCPServer_CanvasToolsSchemaValidation_PinBoxAndHighlight(t *testing.T) {
+	backend := &fakeCanvasBackend{
+		annotations: []store.CanvasAnnotation{
+			{
+				ID:         "ann_hl01",
+				ProjectKey: "genius-code-cli",
+				CanvasID:   "mejoras-tui",
+				PageID:     "v1",
+				BoardFile:  "SplitRail.dc.html",
+				Kind:       "highlight",
+				Geometry: map[string]any{
+					"points":      []any{[]any{0.1, 0.2}, []any{0.3, 0.25}},
+					"strokeWidth": 0.026,
+				},
+				Comment: "Ajustar margen derecho",
+				Author:  "usuario",
+				Status:  "open",
+			},
+			{
+				ID:         "ann_pin02",
+				ProjectKey: "genius-code-cli",
+				CanvasID:   "mejoras-tui",
+				PageID:     "v1",
+				BoardFile:  "SplitRail.dc.html",
+				Kind:       "pin",
+				Geometry:   map[string]any{"x": 0.42, "y": 0.18},
+				Comment:    "Alinear flor morada",
+				Author:     "usuario",
+				Status:     "open",
+			},
+			{
+				ID:         "ann_box03",
+				ProjectKey: "genius-code-cli",
+				CanvasID:   "mejoras-tui",
+				PageID:     "v1",
+				BoardFile:  "SplitRail.dc.html",
+				Kind:       "box",
+				Geometry:   map[string]any{"x": 0.65, "y": 0.52, "w": 0.3, "h": 0.24},
+				Comment:    "Simetría vertical entre tarjetas",
+				Author:     "usuario",
+				Status:     "open",
+			},
+		},
+	}
+
+	session, cleanup := connectInMemory(t, backend)
+	defer cleanup()
+	ctx := context.Background()
+
+	fbRes, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name: "canvas_get_feedback",
+		Arguments: map[string]any{
+			"project":   "genius-code-cli",
+			"canvas_id": "mejoras-tui",
+			"status":    "open",
+		},
+	})
+	if err != nil || fbRes.IsError {
+		t.Fatalf("canvas_get_feedback falló validación de esquema MCP: err=%v res=%+v", err, fbRes)
+	}
+
+	for _, id := range []string{"ann_hl01", "ann_pin02", "ann_box03"} {
+		res, err := session.CallTool(ctx, &mcp.CallToolParams{
+			Name: "canvas_resolve_feedback",
+			Arguments: map[string]any{
+				"project":       "genius-code-cli",
+				"canvas_id":     "mejoras-tui",
+				"annotation_id": id,
+				"status":        "applied",
+				"note":          "Aplicado en SplitRail.dc.html:42",
+			},
+		})
+		if err != nil || res.IsError {
+			t.Fatalf("canvas_resolve_feedback falló para %s: err=%v res=%+v", id, err, res)
+		}
 	}
 }

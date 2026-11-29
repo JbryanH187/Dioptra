@@ -2554,3 +2554,94 @@ dx-sessions {
 .dx-subws-body[hidden] {
   display: none;
 }
+
+/* ==========================================================================
+   SHARE-01 — Modo Editorial Vectorial de Impresión / PDF (@media print)
+   Desbloquea 100dvh + overflow:hidden, oculta cromo lateral/controles y
+   preserva texto vectorial seleccionable sin rasterización borrosa.
+   ========================================================================== */
+@media print {
+  @page {
+    margin: 14mm 12mm;
+  }
+
+  html,
+  body,
+  dx-app,
+  .dx-shell,
+  .dx-shell[data-collapsed="true"],
+  dx-report {
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    background: #FFFFFF !important;
+    color: #14110E !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  body::before,
+  dx-timeline,
+  .dx-splitter,
+  .dx-scrim,
+  .dx-drawer-open,
+  .dx-report-actions,
+  .dx-report-toc,
+  .dx-toast,
+  dx-tooltip,
+  dx-evidence,
+  dx-design-canvas,
+  dx-share-menu,
+  .dx-report-header::after {
+    display: none !important;
+  }
+
+  .dx-report-header {
+    position: static !important;
+    padding: 0 0 12px 0 !important;
+    background: #FFFFFF !important;
+    border-bottom: 2px solid #1F1A15 !important;
+    box-shadow: none !important;
+    animation: none !important;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .dx-report-title,
+  .dx-display {
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    text-shadow: none !important;
+    font-size: 20pt !important;
+    color: #14110E !important;
+  }
+
+  .dx-report-body {
+    max-width: none !important;
+    padding: 14px 0 0 0 !important;
+    gap: 14px !important;
+    animation: none !important;
+  }
+
+  dx-kpi-grid,
+  dx-severity-callout,
+  dx-diagram-block {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /* Impresión selectiva de una sección o bloque individual (solo el contenido elegido) */
+  dx-report[data-dx-print-isolated="true"] .dx-report-header,
+  dx-report[data-dx-print-isolated="true"] .dx-update-bar {
+    display: none !important;
+  }
+
+  dx-report[data-dx-print-isolated="true"] .dx-report-body > *:not([data-dx-print-target="true"]):not([data-dx-print-ancestor="true"]),
+  dx-report[data-dx-print-isolated="true"] dx-collapsible-section[data-dx-print-ancestor="true"] > *:not([data-dx-print-target="true"]):not([data-dx-print-ancestor="true"]) {
+    display: none !important;
+  }
+}

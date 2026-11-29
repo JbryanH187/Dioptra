@@ -309,6 +309,35 @@ const codeSheet = createSheet(`
       outline-offset: -1px;
     }
   }
+
+  @media print {
+    :host {
+      padding: var(--spacing-2) 0;
+      break-inside: auto;
+    }
+    [part="bar"] {
+      background: var(--color-surface-raised, #F8F6F1) !important;
+      border: 1px solid var(--color-border, #C9C1B4) !important;
+      box-shadow: none !important;
+      break-after: avoid;
+      page-break-after: avoid;
+    }
+    [part="wrap"],
+    [part="copy"] {
+      display: none !important;
+    }
+    [part="pre"] {
+      max-height: none !important;
+      overflow: visible !important;
+      box-shadow: none !important;
+      border: 1px solid var(--color-border, #C9C1B4) !important;
+      border-top: 0 !important;
+    }
+    .line {
+      white-space: pre-wrap !important;
+      word-break: break-word !important;
+    }
+  }
 `);
 
 const KEYWORDS = new Set([

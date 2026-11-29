@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -55,7 +54,7 @@ func TestDesignCanvasesAndAnnotations(t *testing.T) {
 		PageID:         "v3",
 		BoardFile:      "Hero.dc.html",
 		Kind:           "box",
-		Geometry:       json.RawMessage(`{"x":0.12,"y":0.62,"w":0.76,"h":0.12}`),
+		Geometry:       map[string]any{"x": 0.12, "y": 0.62, "w": 0.76, "h": 0.12},
 		TargetSelector: "button.cta-primary",
 		TargetText:     "Reservar ahora",
 		Comment:        "Cambiar a 'Confirmar cita' y subir contraste",

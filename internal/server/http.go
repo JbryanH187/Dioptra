@@ -18,6 +18,7 @@ import (
 	"dioptra/internal/e2e"
 	"dioptra/internal/layoutagent"
 	"dioptra/internal/mcpserver"
+	"dioptra/internal/publishers"
 	"dioptra/internal/store"
 	"dioptra/ui"
 )
@@ -27,7 +28,9 @@ const (
 	MainCSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'"
 
 	// CanvasIsolatedCSP es la política desacoplada exclusiva para /canvas/{docId}/{blockId} (§4.9).
-	CanvasIsolatedCSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:"
+	// Permite recursos locales propios ('self', incluyendo /fonts/ locales WOFF2, bundles IIFE y videos MP4)
+	// manteniendo default-src 'none' (cero CDNs, cero fetch/XHR externos).
+	CanvasIsolatedCSP = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; media-src 'self' data: blob:"
 )
 
 // canvasPostMessageReceiver es el receptor ligero (~6 líneas) más ResizeObserver (§4.9)
@@ -51,6 +54,9 @@ type AppServer struct {
 
 	boardOnce sync.Once
 	board     *board.Service
+
+	pubOnce    sync.Once
+	publishers *publishers.Manager
 }
 
 // Options configura una instancia de AppServer.
@@ -209,12 +215,13 @@ func (s *AppServer) registerRoutes() {
 	s.mux.HandleFunc("GET /api/sessions", s.handleListSessions)
 	s.registerWorkspaceRoutes()
 	s.registerCanvasRoutes()
+	s.registerShareRoutes()
 	s.registerE2ERoutes()
 	s.registerBoardRoutes()
 	s.mux.HandleFunc("GET /api/reports/{id}", s.handleGetReport)
 	s.mux.HandleFunc("GET /api/reports/{id}/state", s.handleGetReportState)
 	s.mux.HandleFunc("PATCH /api/reports/{id}/check", s.handlePatchCheck)
-	s.mux.Handle("GET /api/source", newSourceHandler(s.store.BaseDir(), s.baseURL))
+	s.mux.Handle("GET /api/source", newSourceHandler(s.store.BaseDir(), s.baseURL, s.store))
 
 	// 5. Ruta aislada para <dx-free-canvas> (§4.9) con su propia cabecera CSP independiente
 	s.mux.HandleFunc("GET /canvas/{docId}/{blockId}", s.handleCanvasFrame)
@@ -299,7 +306,7 @@ func (s *AppServer) handleCostStats(w http.ResponseWriter, r *http.Request) {
 
 func (s *AppServer) handlePublishReportHTTP(w http.ResponseWriter, r *http.Request) {
 	var in mcpserver.PublishReportInput
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16*1024*1024))
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 24*1024*1024))
 	if err := dec.Decode(&in); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": fmt.Sprintf("JSON inválido: %v", err)})
 		return

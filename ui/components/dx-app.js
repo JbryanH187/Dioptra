@@ -65,9 +65,16 @@ export class DxApp extends HTMLElement {
         project: this._activeProject(),
         path: d.path,
         line: d.line,
+        endLine: d.endLine ?? null,
         column: d.column ?? null,
         origin: path[0] || e.target
       });
+    };
+    this._onNotify = (e) => {
+      const d = e.detail || {};
+      if (d.prefix || d.accent) {
+        this.notifyToast(String(d.prefix || ''), String(d.accent || ''));
+      }
     };
     this._onMediaChange = () => {
       if (!this._isDrawerMode()) this._setDrawerOpen(false);
@@ -88,11 +95,14 @@ export class DxApp extends HTMLElement {
     this._ensureEvidence();
     this.removeEventListener('dx-ref', this._onRef);
     this.addEventListener('dx-ref', this._onRef);
+    window.removeEventListener('dx-notify', this._onNotify);
+    window.addEventListener('dx-notify', this._onNotify);
     this._syncInert();
   }
 
   disconnectedCallback() {
     this.removeEventListener('dx-ref', this._onRef);
+    window.removeEventListener('dx-notify', this._onNotify);
     document.removeEventListener('keydown', this._onKeyDown);
     if (this._mql) {
       if (typeof this._mql.removeEventListener === 'function') this._mql.removeEventListener('change', this._onMediaChange);

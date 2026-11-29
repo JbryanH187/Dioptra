@@ -5,6 +5,7 @@
 // ==========================================================================
 
 import { adoptSheets, baseBlockSheet, clearNode, createSheet, createUiIcon, el } from './shared.js';
+import './dx-share-menu.js';
 
 const CANVAS_TOKENS = [
   '--color-bg-body',
@@ -316,8 +317,14 @@ const canvasSheet = createSheet(`
     letter-spacing: 0.01em;
   }
 
-  [part="expand"] {
+  .badge-actions {
     margin-inline-start: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  [part="expand"] {
     display: inline-grid;
     place-items: center;
     width: 26px;
@@ -510,6 +517,8 @@ export class DxFreeCanvas extends HTMLElement {
     this._mode = 'none';
     this._ready = false;
     this._queuedTheme = null;
+    this._shareCtx = null;
+    this._shareMenuEl = null;
     this._lastHeightTs = 0;
     this._heightTimer = null;
     this._heightSheet = createSheet('[part="iframe"] { height: 320px; }');
@@ -568,6 +577,33 @@ export class DxFreeCanvas extends HTMLElement {
   set data(val) {
     this._data = val;
     this.render();
+  }
+
+  get shareContext() {
+    return this._shareCtx;
+  }
+
+  set shareContext(val) {
+    this._shareCtx = val || null;
+    this._syncShareMenuContext();
+  }
+
+  _syncShareMenuContext() {
+    if (!this._shareMenuEl) return;
+    const sc = this._shareCtx || {};
+    const activeTheme = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+    this._shareMenuEl.context = {
+      targetType: 'report',
+      scopeKind: 'free-canvas',
+      id: sc.reportId || '',
+      project: sc.project || '',
+      title: sc.title || sc.reportTitle || 'Lienzo interactivo',
+      blockPath: sc.blockPath || '',
+      onPrint: typeof sc.onIsolatedPrint === 'function' ? () => sc.onIsolatedPrint(this) : null,
+      standaloneHtmlGetter: typeof this._data?.html === 'string' && this._data.html
+        ? () => buildPreviewSrcdoc(this._data.html, activeTheme)
+        : null
+    };
   }
 
   _setHeight(px) {
@@ -692,12 +728,25 @@ export class DxFreeCanvas extends HTMLElement {
       figure.appendChild(el('div', { className: 'unavailable' }, 'Canvas no disponible'));
     }
 
-    if (this._iframe && typeof this.showPopover === 'function') {
+    if (this._iframe) {
       const badge = figure.querySelector('[part="badge"]');
-      const btn = el('button', { type: 'button', part: 'expand', 'aria-label': 'Ver en grande', title: 'Ver en grande · Esc para cerrar' }, createUiIcon('maximize', 14));
-      btn.addEventListener('click', () => this._toggleExpanded());
-      this._expandBtn = btn;
-      if (badge) badge.appendChild(btn);
+      const actionsWrap = el('span', { className: 'badge-actions' });
+
+      const sm = document.createElement('dx-share-menu');
+      sm.setAttribute('icon-only', '');
+      sm.setAttribute('compact', '');
+      this._shareMenuEl = sm;
+      this._syncShareMenuContext();
+      actionsWrap.appendChild(sm);
+
+      if (typeof this.showPopover === 'function') {
+        const btn = el('button', { type: 'button', part: 'expand', 'aria-label': 'Ver en grande', title: 'Ver en grande · Esc para cerrar' }, createUiIcon('maximize', 14));
+        btn.addEventListener('click', () => this._toggleExpanded());
+        this._expandBtn = btn;
+        actionsWrap.appendChild(btn);
+      }
+
+      if (badge) badge.appendChild(actionsWrap);
     }
 
     if (this._iframe) {

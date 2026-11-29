@@ -7,6 +7,7 @@
 
 import { adoptSheets, clearNode, createSheet, createUiIcon, el } from './shared.js';
 import { BoardAnnotationOverlay } from './canvas-annotator.js';
+import './dx-share-menu.js';
 
 const designCanvasSheet = createSheet(`
   :host {
@@ -46,6 +47,8 @@ const designCanvasSheet = createSheet(`
   }
 
   .dc-header {
+    position: relative;
+    z-index: 20;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -918,6 +921,9 @@ export class DxDesignCanvas extends HTMLElement {
       if (this._mode === 'proto') requestAnimationFrame(() => this._fitProtoDevice(this._protoFile));
     });
 
+    this._shareMenu = document.createElement('dx-share-menu');
+    this._shareMenu.setAttribute('compact', '');
+
     const reloadBtn = el('button', { type: 'button', className: 'dc-btn dc-btn-icon', title: 'Recargar pantallas', 'aria-label': 'Recargar pantallas' }, createUiIcon('history', 14));
     reloadBtn.addEventListener('click', () => {
       this._cacheBust = Date.now();
@@ -928,7 +934,7 @@ export class DxDesignCanvas extends HTMLElement {
     closeBtn.addEventListener('click', () => this.close());
 
     const controls = el('div', { className: 'dc-controls' },
-      toolsWrap, btnOut, this._zoomValEl, btnIn, btnFit, this._modeBtn, this._commentsToggleBtn, reloadBtn, closeBtn);
+      toolsWrap, btnOut, this._zoomValEl, btnIn, btnFit, this._modeBtn, this._commentsToggleBtn, this._shareMenu, reloadBtn, closeBtn);
 
     const header = el('header', { className: 'dc-header' }, brand, this._pageTabs, controls);
 
@@ -1056,6 +1062,14 @@ export class DxDesignCanvas extends HTMLElement {
     this._annotations = Array.isArray(data.annotations) ? data.annotations : [];
 
     this._titleEl.textContent = this._manifest.title || this._canvas.title || this._canvas.canvasId;
+    if (this._shareMenu) {
+      this._shareMenu.context = {
+        targetType: 'canvas',
+        id: this._canvas.canvasId,
+        project: this._canvas.projectKey,
+        title: this._manifest.title || this._canvas.title || this._canvas.canvasId
+      };
+    }
     const pages = Array.isArray(this._manifest.pages) ? this._manifest.pages : [];
     const launchPage = this._manifest.launch?.page;
     if (!this._currentPage || !pages.some((p) => p.id === this._currentPage)) {
@@ -1218,6 +1232,20 @@ export class DxDesignCanvas extends HTMLElement {
         rel: 'noopener'
       }, 'Abrir');
       actions.appendChild(openLink);
+
+      const boardShare = document.createElement('dx-share-menu');
+      boardShare.setAttribute('icon-only', '');
+      boardShare.setAttribute('compact', '');
+      boardShare.setAttribute('tooltip', 'Compartir solo esta lámina / pantalla');
+      boardShare.context = {
+        targetType: 'canvas',
+        scopeKind: 'board',
+        id: this._canvas?.canvasId || '',
+        project: this._canvas?.projectKey || '',
+        title: b.title || b.file,
+        boardFile: b.file
+      };
+      actions.appendChild(boardShare);
 
       const head = el('div', { className: 'dc-board-head' },
         el('span', { className: 'dc-board-title', title: b.title || b.file }, b.title || b.file),

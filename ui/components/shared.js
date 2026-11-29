@@ -180,6 +180,21 @@ export const baseBlockSheet = createSheet(`
     }
   }
 
+  @media print {
+    :host {
+      filter: none !important;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    :host::before {
+      clip-path: none !important;
+      background: var(--color-surface-base, #FFFFFF) !important;
+      box-shadow: none !important;
+      border: 1px solid var(--color-border, #C9C1B4) !important;
+      border-radius: 4px !important;
+    }
+  }
+
   * {
     scrollbar-width: thin;
     scrollbar-color: var(--scrollbar-thumb) transparent;
@@ -367,48 +382,110 @@ export function createUiIcon(name, size = 16) {
       root.appendChild(svgEl('polyline', { points: '2 12 12 17 22 12' }));
       root.appendChild(svgEl('polyline', { points: '2 17 12 22 22 17' }));
       break;
+    case 'share':
+      root.appendChild(svgEl('circle', { cx: '18', cy: '5', r: '3' }));
+      root.appendChild(svgEl('circle', { cx: '6', cy: '12', r: '3' }));
+      root.appendChild(svgEl('circle', { cx: '18', cy: '19', r: '3' }));
+      root.appendChild(svgEl('line', { x1: '8.6', y1: '13.5', x2: '15.4', y2: '17.5' }));
+      root.appendChild(svgEl('line', { x1: '15.4', y1: '6.5', x2: '8.6', y2: '10.5' }));
+      break;
+    case 'printer':
+      root.appendChild(svgEl('polyline', { points: '6 9 6 2 18 2 18 9' }));
+      root.appendChild(svgEl('path', { d: 'M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2' }));
+      root.appendChild(svgEl('rect', { x: '6', y: '14', width: '12', height: '8' }));
+      break;
+    case 'copy':
+      root.appendChild(svgEl('rect', { x: '9', y: '9', width: '13', height: '13', rx: '2', ry: '2' }));
+      root.appendChild(svgEl('path', { d: 'M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1' }));
+      break;
+    case 'slides':
+      root.appendChild(svgEl('rect', { x: '2', y: '3', width: '20', height: '14', rx: '2', ry: '2' }));
+      root.appendChild(svgEl('line', { x1: '8', y1: '21', x2: '16', y2: '21' }));
+      root.appendChild(svgEl('line', { x1: '12', y1: '17', x2: '12', y2: '21' }));
+      root.appendChild(svgEl('polygon', { points: '10 7.5 15.5 10 10 12.5 10 7.5' }));
+      break;
+    case 'package':
+      root.appendChild(svgEl('path', { d: 'M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z' }));
+      root.appendChild(svgEl('polyline', { points: '3.27 6.96 12 12.01 20.73 6.96' }));
+      root.appendChild(svgEl('line', { x1: '12', y1: '22.08', x2: '12', y2: '12' }));
+      break;
+    case 'image':
+      root.appendChild(svgEl('rect', { x: '3', y: '3', width: '18', height: '18', rx: '2', ry: '2' }));
+      root.appendChild(svgEl('circle', { cx: '8.5', cy: '8.5', r: '1.5' }));
+      root.appendChild(svgEl('polyline', { points: '21 15 16 10 5 21' }));
+      break;
+    case 'code':
+      root.appendChild(svgEl('polyline', { points: '16 18 22 12 16 6' }));
+      root.appendChild(svgEl('polyline', { points: '8 6 2 12 8 18' }));
+      break;
+    case 'check':
+      root.appendChild(svgEl('polyline', { points: '20 6 9 17 4 12' }));
+      break;
     default:
       root.appendChild(svgEl('circle', { cx: '12', cy: '12', r: '8' }));
   }
   return root;
 }
 
-// Parseo y creación de referencias archivo:línea (§4.0)
-const REF_EXACT_RE = /^([A-Za-z0-9_./-]+\.[A-Za-z0-9_]+):(\d+)(?::(\d+))?$/;
+// Parseo y creación de referencias archivo:línea / rango (§4.0)
+const REF_EXACT_RE = /^([A-Za-z0-9_./-]+\.[A-Za-z][A-Za-z0-9_]*)(?::(\d+)(?:[-–](\d+)|:(\d+))?|#L(\d+)(?:[-–]L?(\d+))?)$/;
+const REF_INNER_SCAN_RE = /(?<![A-Za-z0-9_/:.-])[A-Za-z0-9_./-]+\.[A-Za-z][A-Za-z0-9_]*(?::\d+(?:[-–]\d+|:\d+)?|#L\d+(?:[-–]L?\d+)?)/g;
 
 export function parseRefValue(raw) {
   if (typeof raw !== 'string') return null;
-  const trimmed = raw.trim();
-  const m = REF_EXACT_RE.exec(trimmed);
-  if (!m) {
-    if (!trimmed) return null;
-    return { label: trimmed, path: trimmed, line: 1, column: null };
+  let cleaned = raw.trim();
+  if (cleaned.startsWith('`') && cleaned.endsWith('`') && cleaned.length >= 2) {
+    cleaned = cleaned.slice(1, -1).trim();
   }
-  const column = m[3] ? Number.parseInt(m[3], 10) : null;
+  if (!cleaned || cleaned.includes('`') || cleaned.includes('..') || cleaned.startsWith('/')) {
+    return null;
+  }
+  const m = REF_EXACT_RE.exec(cleaned);
+  if (!m) {
+    return null;
+  }
+  const lineStr = m[2] || m[5];
+  const endStr = m[3] || m[6];
+  const colStr = m[4];
+  const line = Number.parseInt(lineStr, 10);
+  if (!Number.isFinite(line) || line < 1) return null;
+  const rawEnd = endStr ? Number.parseInt(endStr, 10) : null;
+  const endLine = Number.isFinite(rawEnd) && rawEnd > line ? rawEnd : null;
+  const rawCol = colStr ? Number.parseInt(colStr, 10) : null;
+  const column = !endLine && Number.isFinite(rawCol) && rawCol > 0 ? rawCol : null;
   return {
-    label: trimmed,
+    label: cleaned,
     path: m[1],
-    line: Number.parseInt(m[2], 10),
-    column: Number.isFinite(column) && column > 0 ? column : null
+    line,
+    endLine,
+    column
   };
 }
 
 export function createRefButton(raw, partName = 'ref') {
   const parsed = parseRefValue(raw);
   if (!parsed) return null;
+  const locTip = parsed.endLine
+    ? `líneas ${parsed.line}–${parsed.endLine}`
+    : `línea ${parsed.line}${parsed.column ? `:${parsed.column}` : ''}`;
   const btn = el('button', {
     type: 'button',
     className: 'ref',
     part: partName,
     // data-tip (no title): lo muestra <dx-tooltip> sin el tooltip nativo (R5).
-    'data-tip': `Abrir ${parsed.path} en línea ${parsed.line}${parsed.column ? `:${parsed.column}` : ''}`
+    'data-tip': `Abrir ${parsed.path} en ${locTip}`
   }, parsed.label);
 
   btn.addEventListener('click', () => {
     btn.dispatchEvent(new CustomEvent('dx-ref', {
       bubbles: true,
       composed: true,
-      detail: { path: parsed.path, line: parsed.line, column: parsed.column ?? null }
+      detail: {
+        path: parsed.path,
+        line: parsed.line,
+        endLine: parsed.endLine ?? null,
+        column: parsed.column ?? null
+      }
     }));
   });
   return btn;
@@ -440,7 +517,41 @@ export function createDegradedBanner(degraded) {
 //          bloques ``` de código, encabezados (#…) y separadores (---).
 // El HTML crudo se muestra como texto literal.
 // ==========================================================================
-const INLINE_TOKEN_RE = /(!\[[^\]\n]*\]\([^\s)]+\)|\*\*[^*\n]+\*\*|~~[^~\n]+~~|`[^`\n]+`|\[[^\]\n]+\]\([^\s)]+\)|(?<![\w*])\*(?!\s)[^*\n]+?(?<!\s)\*(?![\w*])|(?<![A-Za-z0-9_])_(?!\s)[^_\n]+?(?<!\s)_(?![A-Za-z0-9_])|(?<![A-Za-z0-9_/:.-])[A-Za-z0-9_./-]+\.[A-Za-z0-9_]+:\d+(?::\d+)?)/g;
+const INLINE_TOKEN_RE = /(!\[[^\]\n]*\]\([^\s)]+\)|\*\*[^*\n]+\*\*|~~[^~\n]+~~|`[^`\n]+`|\[[^\]\n]+\]\([^\s)]+\)|(?<![\w*])\*(?!\s)[^*\n]+?(?<!\s)\*(?![\w*])|(?<![A-Za-z0-9_])_(?!\s)[^_\n]+?(?<!\s)_(?![A-Za-z0-9_])|(?<![A-Za-z0-9_/:.-])[A-Za-z0-9_./-]+\.[A-Za-z][A-Za-z0-9_]*(?::\d+(?:[-–]\d+|:\d+)?|#L\d+(?:[-–]L?\d+)?))/g;
+
+function renderBacktickSpan(inner) {
+  const exact = createRefButton(inner);
+  if (exact) return exact;
+
+  // Si un code span agrupa múltiples referencias (ej. `a.js:10, b.js:20` o `a.js:10-20 (nota)`),
+  // y no contiene operadores de código fuente, convierte cada referencia en un botón clickeable.
+  if (!/["'={}<>]/.test(inner)) {
+    const re = new RegExp(REF_INNER_SCAN_RE.source, 'g');
+    let last = 0;
+    let match;
+    let found = 0;
+    const frag = document.createDocumentFragment();
+    while ((match = re.exec(inner)) !== null) {
+      const btn = createRefButton(match[0]);
+      if (!btn) continue;
+      if (match.index > last) {
+        const prefix = inner.slice(last, match.index);
+        frag.appendChild(/^[\s,;|·/()[\]-]+$/.test(prefix) ? document.createTextNode(prefix) : el('code', null, prefix));
+      }
+      frag.appendChild(btn);
+      found++;
+      last = match.index + match[0].length;
+    }
+    if (found > 0) {
+      if (last < inner.length) {
+        const tail = inner.slice(last);
+        frag.appendChild(/^[\s,;|·/()[\]-]+$/.test(tail) ? document.createTextNode(tail) : el('code', null, tail));
+      }
+      return frag;
+    }
+  }
+  return el('code', null, inner);
+}
 
 function renderInlineToken(token) {
   if (token.startsWith('![')) {
@@ -457,7 +568,7 @@ function renderInlineToken(token) {
   }
   if (token.startsWith('**')) return el('strong', null, renderInlineMarkdown(token.slice(2, -2)));
   if (token.startsWith('~~')) return el('del', null, renderInlineMarkdown(token.slice(2, -2)));
-  if (token.startsWith('`')) return el('code', null, token.slice(1, -1));
+  if (token.startsWith('`')) return renderBacktickSpan(token.slice(1, -1));
   if (token.startsWith('[')) {
     const close = token.indexOf('](');
     const label = token.slice(1, close);
@@ -749,6 +860,23 @@ export function renderHighlightedText(text, query, markClass = '') {
   return frag;
 }
 
+export function highlightNodeText(root, query, markClass = '') {
+  if (!root || !query) return root;
+  const qLower = query.toLowerCase();
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const matches = [];
+  let cur;
+  while ((cur = walker.nextNode()) !== null) {
+    if (cur.nodeValue && cur.nodeValue.toLowerCase().includes(qLower)) {
+      matches.push(cur);
+    }
+  }
+  for (const tn of matches) {
+    tn.replaceWith(renderHighlightedText(tn.nodeValue, query, markClass));
+  }
+  return root;
+}
+
 // ==========================================================================
 // DESPACHADOR CON TOLERANCIA CONTROLADA (§2 ADR 1)
 // Ignora claves desconocidas, repara excesos recuperables y degrada fallos
@@ -941,7 +1069,25 @@ function sanitizeOptionalSev(val, path, warnings, fallback = undefined) {
   return fallback;
 }
 
+function attachRawBlockPath(res, path) {
+  if (!res) return res;
+  const rawPath = Array.from(String(path || '').matchAll(/blocks\[(\d+)\]/g))
+    .map((m) => m[1])
+    .join('.');
+  const tagOne = (obj) => {
+    if (obj && typeof obj === 'object' && !Object.prototype.hasOwnProperty.call(obj, 'rawPath')) {
+      Object.defineProperty(obj, 'rawPath', { value: rawPath, enumerable: false, configurable: true });
+    }
+    return obj;
+  };
+  return Array.isArray(res) ? res.map(tagOne) : tagOne(res);
+}
+
 export function normalizeBlock(rawBlock, path, depth, warnings) {
+  return attachRawBlockPath(normalizeBlockInner(rawBlock, path, depth, warnings), path);
+}
+
+function normalizeBlockInner(rawBlock, path, depth, warnings) {
   if (!rawBlock || typeof rawBlock !== 'object' || Array.isArray(rawBlock)) {
     return degradeBlock(rawBlock, path, 'invalid', 'el bloque no es un objeto', warnings);
   }
@@ -1208,8 +1354,8 @@ export function normalizeBlock(rawBlock, path, depth, warnings) {
       if (!hasSrc && !hasHtml) {
         return degradeBlock(rawBlock, path, 'canvas', 'falta html o src', warnings);
       }
-      if (hasHtml && new TextEncoder().encode(rawBlock.html).byteLength > 200 * 1024) {
-        return degradeBlock(rawBlock, path, 'canvas', 'html excede el límite de 200 KB', warnings);
+      if (hasHtml && new TextEncoder().encode(rawBlock.html).byteLength > 8 * 1024 * 1024) {
+        return degradeBlock(rawBlock, path, 'canvas', 'html excede el límite de 8 MiB', warnings);
       }
       const h = typeof rawBlock.h === 'number' && Number.isFinite(rawBlock.h)
         ? Math.min(1200, Math.max(120, Math.round(rawBlock.h)))

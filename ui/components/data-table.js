@@ -11,7 +11,9 @@ import {
   createSeverityIcon,
   createSheet,
   el,
+  highlightNodeText,
   renderHighlightedText,
+  renderInlineMarkdown,
   SEV_LABELS,
   SEV_RANK,
   SEV_SET,
@@ -267,6 +269,27 @@ const tableSheet = createSheet(`
     transition: background-color var(--motion-duration-fast) var(--motion-easing-standard);
   }
 
+  td code {
+    font-family: var(--font-mono);
+    font-size: var(--fs-caption);
+    font-variant-ligatures: none;
+    padding: 0 4px;
+    border-radius: var(--rounded-xs);
+    background: var(--color-surface-sunken);
+    border: 1px solid var(--color-border-translucent);
+    color: var(--color-gold-text, var(--color-accent-fg));
+  }
+
+  td a {
+    color: var(--color-accent-fg);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  td button.ref {
+    margin: 1px 2px 1px 0;
+  }
+
   tbody tr:last-child td {
     border-bottom: 0;
   }
@@ -455,6 +478,42 @@ const tableSheet = createSheet(`
     [part="pagination"] button[disabled] {
       color: GrayText;
       border-color: GrayText;
+    }
+  }
+
+  @media print {
+    :host {
+      padding: var(--spacing-2) 0;
+      break-inside: auto;
+    }
+    [part="toolbar"],
+    [part="pagination"],
+    .sort-ind {
+      display: none !important;
+    }
+    [part="scroller"] {
+      max-height: none !important;
+      overflow: visible !important;
+      filter: none !important;
+      border: 1px solid var(--color-border, #C9C1B4) !important;
+    }
+    thead {
+      position: static !important;
+      display: table-header-group;
+    }
+    th {
+      background: var(--color-surface-raised, #F8F6F1) !important;
+      box-shadow: none !important;
+      border-bottom: 1px solid var(--color-border, #C9C1B4) !important;
+    }
+    tr {
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    td {
+      height: auto !important;
+      white-space: normal !important;
+      border-bottom: 1px solid var(--color-border-translucent, #E5E0D5) !important;
     }
   }
 `);
@@ -711,14 +770,25 @@ export class DxDataTable extends HTMLElement {
             const btn = createRefButton(refStr, 'ref');
             if (btn) {
               if (this._query) {
-                clearNode(btn);
-                btn.appendChild(renderHighlightedText(refStr, this._query));
+                highlightNodeText(btn, this._query);
               }
               td.appendChild(btn);
+            } else {
+              // Compatibilidad con sobres cacheados previos donde una celda 'ref' contiene múltiples rutas o prosa.
+              const frag = renderInlineMarkdown(refStr);
+              if (this._query) highlightNodeText(frag, this._query);
+              td.appendChild(frag);
             }
           }
-        } else {
+        } else if (col.type === 'num') {
           td.appendChild(renderHighlightedText(val ?? '', this._query));
+        } else {
+          const cellStr = String(val ?? '');
+          if (cellStr) {
+            const frag = renderInlineMarkdown(cellStr);
+            if (this._query) highlightNodeText(frag, this._query);
+            td.appendChild(frag);
+          }
         }
 
         tr.appendChild(td);

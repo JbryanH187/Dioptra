@@ -4,6 +4,7 @@
 // ==========================================================================
 
 import { adoptSheets, baseBlockSheet, clearNode, createSheet, createUiIcon, el, SEV_SET } from './shared.js';
+import './dx-share-menu.js';
 
 const sectionSheet = createSheet(`
   :host {
@@ -184,6 +185,39 @@ const sectionSheet = createSheet(`
     [part="chevron"] { color: CanvasText; }
     [part="content"] { border-inline-start-color: CanvasText; }
   }
+
+  @media print {
+    :host {
+      break-inside: auto;
+    }
+    [part="summary"] {
+      background: var(--color-surface-raised, #F8F6F1) !important;
+      border: 1px solid var(--color-border, #C9C1B4) !important;
+      box-shadow: none !important;
+      break-after: avoid;
+      page-break-after: avoid;
+    }
+    [part="details"]::details-content {
+      opacity: 1 !important;
+      block-size: auto !important;
+      overflow: visible !important;
+      content-visibility: visible !important;
+      transition: none !important;
+    }
+    [part="content"] {
+      margin-inline-start: var(--spacing-3);
+      padding: var(--spacing-3) 0 var(--spacing-3) var(--spacing-3);
+    }
+    /* Al imprimir únicamente el contenido de esta sección, ocultar la barra colapsable exterior */
+    :host([data-dx-print-target="true"]) [part="summary"] {
+      display: none !important;
+    }
+    :host([data-dx-print-target="true"]) [part="content"] {
+      margin-inline-start: 0 !important;
+      padding: 0 !important;
+      border-inline-start: 0 !important;
+    }
+  }
 `);
 
 export class DxCollapsibleSection extends HTMLElement {
@@ -195,9 +229,42 @@ export class DxCollapsibleSection extends HTMLElement {
     super();
     this._data = null;
     this._detailsEl = null;
+    this._shareCtx = null;
+    this._shareMenuEl = null;
     this._syncingOpen = false;
+    this._openedForPrint = false;
+    this._onBeforePrint = () => this.expandForPrint();
+    this._onAfterPrint = () => this.restoreAfterPrint();
     this.attachShadow({ mode: 'open' });
     adoptSheets(this.shadowRoot, baseBlockSheet, sectionSheet);
+  }
+
+  connectedCallback() {
+    window.addEventListener('beforeprint', this._onBeforePrint);
+    window.addEventListener('afterprint', this._onAfterPrint);
+  }
+
+  disconnectedCallback() {
+    window.removeEventListener('beforeprint', this._onBeforePrint);
+    window.removeEventListener('afterprint', this._onAfterPrint);
+  }
+
+  expandForPrint() {
+    if (this._detailsEl && !this._detailsEl.open) {
+      this._openedForPrint = true;
+      this._syncingOpen = true;
+      this._detailsEl.open = true;
+      this._syncingOpen = false;
+    }
+  }
+
+  restoreAfterPrint() {
+    if (this._openedForPrint && this._detailsEl) {
+      this._openedForPrint = false;
+      this._syncingOpen = true;
+      this._detailsEl.open = this.hasAttribute('open');
+      this._syncingOpen = false;
+    }
   }
 
   get data() {
@@ -220,6 +287,34 @@ export class DxCollapsibleSection extends HTMLElement {
     }
     this._syncingOpen = false;
     this.render();
+  }
+
+  get shareContext() {
+    return this._shareCtx;
+  }
+
+  set shareContext(val) {
+    this._shareCtx = val || null;
+    this._syncShareMenuContext();
+  }
+
+  _syncShareMenuContext() {
+    if (!this._shareMenuEl) return;
+    const sc = this._shareCtx || {};
+    const secTitle = typeof this._data?.title === 'string' && this._data.title ? this._data.title : sc.title || 'Sección';
+    this._shareMenuEl.context = {
+      targetType: 'report',
+      scopeKind: 'section',
+      id: sc.reportId || '',
+      project: sc.project || '',
+      title: secTitle,
+      blockPath: sc.blockPath || '',
+      onPrint: typeof sc.onIsolatedPrint === 'function' ? () => sc.onIsolatedPrint(this) : null,
+      diagramExporter: () => {
+        const firstDiag = this.querySelector(':scope > dx-diagram-block');
+        return typeof firstDiag?.getDiagramExporter === 'function' ? firstDiag.getDiagramExporter() : null;
+      }
+    };
   }
 
   attributeChangedCallback(name, oldVal, newVal) {
@@ -245,7 +340,13 @@ export class DxCollapsibleSection extends HTMLElement {
     if (sev) {
       summaryChildren.push(el('span', { className: 'sev-dot', 'data-sev': sev, 'aria-hidden': 'true' }));
     }
+    const shareMenu = document.createElement('dx-share-menu');
+    shareMenu.setAttribute('icon-only', '');
+    this._shareMenuEl = shareMenu;
+    this._syncShareMenuContext();
+
     summaryChildren.push(el('span', { className: 'summary-title', title }, title));
+    summaryChildren.push(shareMenu);
     summaryChildren.push(el('span', { part: 'count', title: `${blockCount} bloques` }, String(blockCount)));
 
     const summary = el('summary', { part: 'summary' }, ...summaryChildren);
@@ -253,6 +354,7 @@ export class DxCollapsibleSection extends HTMLElement {
     const details = el('details', { part: 'details', open: isOpen }, summary, content);
 
     details.addEventListener('toggle', () => {
+      if (this._syncingOpen || this._openedForPrint) return;
       this._syncingOpen = true;
       if (details.open) {
         this.setAttribute('open', '');

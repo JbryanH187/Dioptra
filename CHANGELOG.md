@@ -3,6 +3,35 @@
 Formato: una sección por versión publicada (`git tag vX.Y.Z`; el binario se compila con
 `./scripts/check.ps1 -Version vX.Y.Z`). Lo más reciente arriba.
 
+## v1.3.1 — 2026-11-26
+
+### Compartir Selectivo de Solo Ícono y Ampliación Híbrida de `free-canvas` (`8 MiB` + `font-src 'self'` + Auto-Rescate)
+- **Límite Unificado de `8 MiB` + Fuentes Locales `0 KB` en `free-canvas`:**
+  - `MaxCanvasHTMLBytes` sube de `1 MiB` (`validator.go`) y `200 KB` (`shared.js` en bundles offline) a **`8 MiB`** (alineado con `MaxStaticAssetBytes`), extrayendo siempre el HTML hacia `canvas_blocks` (`/canvas/{docId}/{blockId}`) para mantener ligero `envelope_json`; si un artefacto supera `8 MiB`, muestra un resumen compacto sin volcar base64 crudo.
+  - `CanvasIsolatedCSP` habilita `font-src 'self' data:` para que `Poppins` y `JetBrains Mono` carguen nativamente desde `/fonts/` sin inflar el HTML con `@font-face` base64.
+  - Auto-rescate idempotente al abrir SQLite (`rescueOversizeDegradedCanvases`) que restaura automáticamente reportes previos degradados por el tope de `1 MiB` (como `r_ac5055c34bbe`).
+- **Botón `icon-only` sin texto (`<dx-share-menu icon-only>`):**
+  - Integrado directamente en la barra flotante de **Diagramas (`<dx-diagram-block>`)**, en **Láminas individuales de Lienzos (`<dx-design-canvas>`, `?board=<file>`)**, en **Lienzos embebidos (`<dx-free-canvas>`)** y en el encabezado de **Secciones desplegables (`<dx-collapsible-section>`)** sin abrir/cerrar el `<details>` al hacer clic.
+  - Popover en **Top Layer (`popover="manual"` + `CSSStyleSheet.replaceSync`)** que escapa cualquier contenedor `overflow: hidden` manteniendo `0` atributos `style=""` inline (`MainCSP` intacta).
+- **Exportación de Solo Contenido (`?block=<path>` y `ScopeEnvelopeToBlockPath`):**
+  - Al compartir desde el encabezado de una **sección desplegable**, exporta **únicamente su contenido interno (`blocks[]`)** sin el resto del reporte ni el marco colapsable exterior (Rich Clipboard Confluence/Docs, `.pptx`, `.html` autónomo, impresión aislada `@media print` y `publishers.json`).
+  - Al compartir desde un **diagrama**, ofrece además **Copiar imagen PNG 2× Retina al portapapeles** (`ClipboardItem image/png` para pegar directo en Docs/Slides/Confluence/Chat), **Descargar PNG 2× HD**, **Descargar SVG vectorial** con paleta Dioptra embebida, **`.pptx` de 1 lámina**, **`.html` autónomo** y envío vía **`publishers.json`**.
+
+## v1.3.0 — 2026-11-26
+
+### «Dioptra Share Hub» 100% Agnóstico de Motores Externos (`0` SDKs · `CGO_ENABLED=0`)
+- **Botón y Popover Unificado `Compartir` (`<dx-share-menu>`):** disponible en reportes y en el visor de Lienzos (`100%` compatible con `MainCSP`, cero `style=""` inline) con redacción automática de secretos y rutas (`e2e.RedactText`) y exclusión estricta de `/api/source` y `roots.json`.
+- **4 Formatos Portables Universales:**
+  1. **PDF Editorial Vectorial (`@media print`):** desbloquea `100dvh`/`overflow: hidden` en Light DOM y en los `9` Custom Elements con Shadow DOM, elimina `filter: drop-shadow` bitmap, aplica paleta editorial clara sobre papel y auto-expande secciones colapsables en `beforeprint`.
+  2. **Generador `.pptx` Nativo OOXML con `.mp4` Embebido (`internal/export/pptx.go`):** escrito en Go puro (`archive/zip` + `encoding/xml` + `image/png`) para reportes y lienzos 16:9 con KPIs, tablas editables DrawingML (`<a:tbl>`) y empaquetado de video `ppt/media/mediaN.mp4` compatible con **Google Slides (Drive)**, **Confluence** y **PowerPoint**.
+  3. **Copiar Rico para Confluence y Google Docs (`internal/export/clipboard.go`):** escribe `ClipboardItem` dual (`text/html` semántico con estilos inline + diagramas SVG data-URI y `text/plain` GFM) para pegar documentos enteros en 1 clic sin adjuntos.
+  4. **Bundles Autónomos Offline (`internal/export/bundle.go`):** `.html` único con `data-dx-mode="preview"` (`srcdoc` offline + `mermaid.min.js` condicional) para reportes y `.zip` autocontenido con contención `EvalSymlinks` para Lienzos multipantalla.
+- **Conector Declarativo Universal (`~/.dioptra/publishers.json` + `dioptra publishers`):** soporta exclusivamente 3 primitivos neutros pre-declarados localmente (`folder` para unidades sincronizadas como *Google Drive Desktop* / *OneDrive*, `webhook` multipart con `HMAC-SHA256` y guardia anti-SSRF, y `command` vía `exec.CommandContext` sin shell), más recetas opcionales de referencia en `integrations/publishers/`.
+
+### Correcciones en MCP y Visor de Evidencias
+- **Esquema MCP de Anotaciones (`B-DIOPTRA-01`):** `CanvasAnnotation.Geometry` pasa de `json.RawMessage` (`[]byte`) a `map[string]any` no-nulo, resolviendo la validación de salida en `canvas_get_feedback` y `canvas_resolve_feedback` con trazos `highlight`.
+- **Referencias Multi-Archivo, Rangos y Sub-Equipos en `<dx-evidence>` (`B-DIOPTRA-02`):** `inferColumnType` usa `refCellExactRe` anclado; `parseRefValue` y `DxDataTable` soportan múltiples referencias por celda, backticks y rangos (`:172-228` / `#L172-L228`) resaltando el bloque completo sin caer en el fallback `:1`; y `GET /api/source` resuelve automáticamente aliases y sub-equipos hacia la raíz registrada de su workspace padre.
+
 ## v1.2.2 — 2026-11-23
 
 - **Registros acotados de actividad en `<dx-sessions>`:** `/api/sessions` lee el campo opcional `activity` (hasta 6 entradas acotadas por sesión) desde `gentle-shell.agent-status/v1` y la barra lateral muestra en vivo qué subagente o proceso en segundo plano corre en cada terminal de Genius Shell.

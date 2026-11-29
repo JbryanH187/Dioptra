@@ -296,16 +296,20 @@ export class DxEvidence extends HTMLElement {
     this._dialog.addEventListener('close', () => this._onClosed());
   }
 
-  open({ project, path, line, column, origin } = {}) {
+  open({ project, path, line, endLine, column, origin } = {}) {
     const safeLine = Number.isFinite(Number(line)) && Number(line) > 0 ? Math.floor(Number(line)) : 1;
-    const safeCol = Number.isFinite(Number(column)) && Number(column) > 0 ? Math.floor(Number(column)) : null;
+    const rawEnd = Number(endLine);
+    const safeEnd = Number.isFinite(rawEnd) && rawEnd > safeLine ? Math.floor(rawEnd) : null;
+    const safeCol = !safeEnd && Number.isFinite(Number(column)) && Number(column) > 0 ? Math.floor(Number(column)) : null;
     this._abort();
     this._origin = origin instanceof Element ? origin : null;
-    this._req = { project: String(project || ''), path: String(path || ''), line: safeLine, column: safeCol };
+    this._req = { project: String(project || ''), path: String(path || ''), line: safeLine, endLine: safeEnd, column: safeCol };
     this._absPath = '';
     this._vscodeBtn.disabled = true;
     this._titlePath.textContent = this._req.path || '(sin ruta)';
-    this._titleLine.textContent = `:${safeLine}${safeCol ? `:${safeCol}` : ''}`;
+    this._titleLine.textContent = safeEnd
+      ? `:${safeLine}–${safeEnd}`
+      : `:${safeLine}${safeCol ? `:${safeCol}` : ''}`;
     this._title.setAttribute('data-tip', this._titlePath.textContent);
 
     if (!this._dialog.open) {
@@ -351,11 +355,19 @@ export class DxEvidence extends HTMLElement {
     let timedOut = false;
     this._timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, FETCH_TIMEOUT_MS);
 
+    const span = req.endLine && req.endLine > req.line ? req.endLine - req.line : 0;
+    const ctxLines = span > 0
+      ? Math.min(120, Math.max(CONTEXT_LINES, Math.ceil(span / 2) + 16))
+      : CONTEXT_LINES;
+    const queryLine = span > 0
+      ? Math.min(req.line + Math.max(0, ctxLines - 12), Math.floor((req.line + req.endLine) / 2))
+      : req.line;
+
     const qs = new URLSearchParams({
       project: req.project,
       path: req.path,
-      line: String(req.line),
-      context: String(CONTEXT_LINES)
+      line: String(queryLine),
+      context: String(ctxLines)
     });
 
     try {
@@ -403,7 +415,8 @@ export class DxEvidence extends HTMLElement {
   }
 
   _renderCode(data) {
-    const target = Number(data.line) || this._req.line;
+    const rangeStart = this._req?.line || Number(data.line) || 1;
+    const rangeEnd = this._req?.endLine && this._req.endLine > rangeStart ? this._req.endLine : rangeStart;
     const start = Number(data.startLine) > 0 ? Number(data.startLine) : 1;
     if (typeof data.path === 'string' && data.path) this._titlePath.textContent = data.path;
     this._absPath = typeof data.absPath === 'string' ? data.absPath : '';
@@ -420,17 +433,20 @@ export class DxEvidence extends HTMLElement {
         el('span', { className: 'num', 'aria-hidden': 'true' }, String(n)),
         el('span', { className: 'src' }, typeof text === 'string' ? text : String(text ?? ''))
       );
-      if (n === target) {
+      if (n >= rangeStart && n <= rangeEnd) {
         li.classList.add('hl');
-        li.setAttribute('aria-current', 'true');
-        hlEl = li;
+        if (!hlEl) {
+          li.setAttribute('aria-current', 'true');
+          hlEl = li;
+        }
       }
       ol.appendChild(li);
     });
 
     this._body.replaceChildren(ol);
     this._body.setAttribute('aria-busy', 'false');
-    this._announce(`Evidencia cargada: ${data.lines.length} líneas, línea ${target} resaltada`);
+    const hlDesc = rangeEnd > rangeStart ? `líneas ${rangeStart}–${rangeEnd} resaltadas` : `línea ${rangeStart} resaltada`;
+    this._announce(`Evidencia cargada: ${data.lines.length} líneas, ${hlDesc}`);
     if (hlEl) {
       requestAnimationFrame(() => {
         const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
