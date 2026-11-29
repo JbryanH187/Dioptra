@@ -475,3 +475,124 @@ func TestDesignCanvasHTTP_IntentBatchResolveAndHandoffs(t *testing.T) {
 		t.Fatalf("manifest debe incluir entregas y chosenBoard: handoffs=%v canvas=%v", hs, c)
 	}
 }
+
+// Una pantalla abierta directamente en una pestaña («Abrir») corre con origen opaco gracias a la
+// directiva sandbox de la CSP; sigue cargando como iframe y como pestaña, y sus subrecursos por
+// la ruta con clave reciben ACAO null.
+func TestDesignCanvasCSP_SandboxedDirectTab(t *testing.T) {
+	if !strings.Contains(DesignCanvasCSP, "sandbox allow-scripts") || strings.Contains(DesignCanvasCSP, "allow-same-origin") {
+		t.Fatalf("DesignCanvasCSP debe incluir sandbox allow-scripts sin allow-same-origin: %q", DesignCanvasCSP)
+	}
+	srv, _ := canvasFixtureServer(t)
+	base, _ := canvasManifest(t, srv)["baseHref"].(string)
+	for _, tc := range []struct {
+		name string
+		h    map[string]string
+	}{
+		{"iframe", map[string]string{"Sec-Fetch-Dest": "iframe", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Site": "same-origin"}},
+		{"pestaña directa", map[string]string{"Sec-Fetch-Dest": "document", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Site": "same-origin", "Sec-Fetch-User": "?1"}},
+	} {
+		w := serveCanvas(srv, http.MethodGet, base+"Hero.dc.html", tc.h, "")
+		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "dxProbePoint") || !strings.Contains(w.Body.String(), "scene.mjs") {
+			t.Fatalf("%s: code=%d", tc.name, w.Code)
+		}
+		if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "sandbox allow-scripts") {
+			t.Fatalf("%s: la pantalla debe llevar CSP sandbox, got %q", tc.name, csp)
+		}
+	}
+	// Desde la pestaña sandbox (origen null) el módulo y la fuente siguen cargando.
+	for _, f := range []struct{ file, dest string }{{"scene.mjs", "script"}, {"font.woff2", "font"}} {
+		w := serveCanvas(srv, http.MethodGet, base+f.file, map[string]string{"Origin": "null", "Sec-Fetch-Dest": f.dest, "Sec-Fetch-Mode": "cors", "Sec-Fetch-Site": "cross-site"}, "")
+		if w.Code != http.StatusOK || w.Header().Get("Access-Control-Allow-Origin") != "null" {
+			t.Fatalf("%s desde pestaña sandbox: code=%d acao=%q", f.file, w.Code, w.Header().Get("Access-Control-Allow-Origin"))
+		}
+	}
+}
+
+// Filas anteriores a v9 reabiertas pueden conservar una nota vieja: el resumen solo la imprime
+// cuando la anotación no está abierta.
+func TestFormatAnnotationsSummary_NoteOnlyWhenNotOpen(t *testing.T) {
+	list := []store.CanvasAnnotation{
+		{ID: "a1", BoardFile: "Hero.dc.html", Kind: "pin", Status: "open", Comment: "abierta", ResolutionNote: "nota vieja"},
+		{ID: "a2", BoardFile: "Hero.dc.html", Kind: "pin", Status: "applied", Comment: "aplicada", ResolutionNote: "hecho"},
+		{ID: "a3", BoardFile: "Hero.dc.html", Kind: "pin", Status: "resolved", Comment: "resuelta", ResolutionNote: "ok"},
+	}
+	got := formatAnnotationsSummary(list)
+	lines := strings.Split(got, "\n")
+	if len(lines) != 3 {
+		t.Fatalf("resumen inesperado:\n%s", got)
+	}
+	if strings.Contains(lines[0], "nota") {
+		t.Fatalf("una anotación abierta no debe mostrar nota: %q", lines[0])
+	}
+	if !strings.HasSuffix(lines[1], " (nota: hecho)") || !strings.HasSuffix(lines[2], " (nota: ok)") {
+		t.Fatalf("applied/resolved deben mostrar su nota:\n%s", got)
+	}
+}
+
+// Matriz CORS de assets del lienzo (verificador de 67f43f7).
+func TestCanvasAssetCORS_Matrix(t *testing.T) {
+	srv, _ := canvasFixtureServer(t)
+	base, _ := canvasManifest(t, srv)["baseHref"].(string)
+	legacy := "/canvases/tsugi/tsugi-mvp/project/"
+	cases := []struct {
+		name, path string
+		h          map[string]string
+		code       int
+		acao       string
+	}{
+		{"null+script", base + "scene.mjs", map[string]string{"Origin": "null", "Sec-Fetch-Dest": "script"}, 200, "null"},
+		{"null+font", base + "font.woff2", map[string]string{"Origin": "null", "Sec-Fetch-Dest": "font"}, 200, "null"},
+		{"null+style", base + "scene.mjs", map[string]string{"Origin": "null", "Sec-Fetch-Dest": "style"}, 200, "null"},
+		{"null sin Sec-Fetch-Dest", base + "scene.mjs", map[string]string{"Origin": "null"}, 200, "null"},
+		{"null+empty", base + "scene.mjs", map[string]string{"Origin": "null", "Sec-Fetch-Dest": "empty"}, 200, ""},
+		{"null+iframe", base + "scene.mjs", map[string]string{"Origin": "null", "Sec-Fetch-Dest": "iframe"}, 200, ""},
+		{"null+document", base + "scene.mjs", map[string]string{"Origin": "null", "Sec-Fetch-Dest": "document"}, 200, ""},
+		{"null sobre .html", base + "Hero.dc.html", map[string]string{"Origin": "null", "Sec-Fetch-Dest": "script"}, 200, ""},
+		{"origen real", base + "scene.mjs", map[string]string{"Origin": "https://evil.example", "Sec-Fetch-Dest": "script"}, 200, ""},
+		{"origen propio", base + "scene.mjs", map[string]string{"Origin": "http://127.0.0.1:7474", "Sec-Fetch-Dest": "script"}, 200, ""},
+		{"legacy null+script", legacy + "scene.mjs", map[string]string{"Origin": "null", "Sec-Fetch-Dest": "script"}, 200, ""},
+		{"legacy null+font", legacy + "font.woff2", map[string]string{"Origin": "null", "Sec-Fetch-Dest": "font"}, 200, ""},
+		{"clave desconocida", "/canvas-assets/ffffffffffffffffffffffffffffffff/project/scene.mjs", map[string]string{"Origin": "null", "Sec-Fetch-Dest": "script"}, 404, ""},
+	}
+	for _, tc := range cases {
+		w := serveCanvas(srv, http.MethodGet, tc.path, tc.h, "")
+		if w.Code != tc.code || w.Header().Get("Access-Control-Allow-Origin") != tc.acao {
+			t.Errorf("%s: code=%d acao=%q, esperaba %d %q", tc.name, w.Code, w.Header().Get("Access-Control-Allow-Origin"), tc.code, tc.acao)
+		}
+	}
+}
+
+func jsonString(s string) string {
+	b, _ := json.Marshal(s)
+	return string(b)
+}
+
+// Los cuerpos de error HTTP no exponen texto interno envuelto (p. ej. "sql: no rows in result set").
+func TestDesignCanvasHTTP_ErrorBodiesHideInternalText(t *testing.T) {
+	srv, _ := canvasFixtureServer(t)
+	same := map[string]string{"Origin": "http://127.0.0.1:7474"}
+	cases := []struct {
+		name, method, path, body string
+		code                     int
+		want                     string
+	}{
+		{"resolver solo ids desconocidos", http.MethodPost, "/api/canvases/tsugi/tsugi-mvp/annotations/resolve", `{"ids":["ann_nope"],"status":"resolved"}`, 404, "anotaciones no encontradas: ann_nope"},
+		{"resolver en lienzo inexistente", http.MethodPost, "/api/canvases/tsugi/nope/annotations/resolve", `{"ids":["ann_nope"],"status":"resolved"}`, 404, "lienzo no encontrado (tsugi/nope)"},
+		{"entrega en lienzo inexistente", http.MethodPut, "/api/canvases/tsugi/nope/handoffs", `{"board_file":"Hero.dc.html","status":"sent"}`, 404, "lienzo no encontrado (tsugi/nope)"},
+		{"registrar dir inexistente", http.MethodPost, "/api/canvases/register", `{"project":"tsugi","canvas_id":"x","dir_path":` + jsonString(filepath.Join(t.TempDir(), "nope")) + `}`, 400, "dir_path"},
+	}
+	for _, tc := range cases {
+		w := serveCanvas(srv, tc.method, tc.path, same, tc.body)
+		var out struct {
+			Error string `json:"error"`
+		}
+		_ = json.Unmarshal(w.Body.Bytes(), &out)
+		if w.Code != tc.code || !strings.Contains(out.Error, tc.want) {
+			t.Errorf("%s: code=%d body=%s, esperaba %d con %q", tc.name, w.Code, w.Body.String(), tc.code, tc.want)
+		}
+		if strings.Contains(w.Body.String(), "sql:") || strings.Contains(w.Body.String(), "no rows") {
+			t.Errorf("%s: el cuerpo expone texto interno: %s", tc.name, w.Body.String())
+		}
+	}
+}

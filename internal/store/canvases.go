@@ -317,6 +317,7 @@ func (s *Store) GetDesignCanvas(ctx context.Context, project, canvasID string) (
 			FROM design_canvases d
 			WHERE d.project_key = ? AND d.canvas_id = ?`, k, cID))
 		if err == nil {
+			s.ensureCanvasAssetKey(ctx, &c)
 			return &c, nil
 		}
 		if !errors.Is(err, sql.ErrNoRows) {
@@ -324,6 +325,30 @@ func (s *Store) GetDesignCanvas(ctx context.Context, project, canvasID string) (
 		}
 	}
 	return nil, sql.ErrNoRows
+}
+
+// ensureCanvasAssetKey asigna una clave de assets a un lienzo que no la tiene (registrado por un
+// binario anterior a v1.4.0 después de migrar) para que use la ruta /canvas-assets/{clave}/.
+// El UPDATE condicionado es idempotente frente a carreras: gana la primera clave escrita y se relee.
+// Best-effort: si falla, el lienzo sigue sirviéndose por la ruta legacy.
+func (s *Store) ensureCanvasAssetKey(ctx context.Context, c *DesignCanvas) {
+	if c.AssetKey != "" {
+		return
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE design_canvases SET asset_key = ? WHERE project_key = ? AND canvas_id = ? AND asset_key = ''`,
+		randomAssetKey(), c.ProjectKey, c.CanvasID); err != nil {
+		return
+	}
+	var key string
+	if err := s.db.QueryRowContext(ctx, `SELECT asset_key FROM design_canvases WHERE project_key = ? AND canvas_id = ?`,
+		c.ProjectKey, c.CanvasID).Scan(&key); err == nil {
+		c.AssetKey = key
+	}
+}
+
+// backfillCanvasAssetKeys rellena en cada Open las claves vacías (mismo UPDATE que la migración 9).
+func (s *Store) backfillCanvasAssetKeys() {
+	_, _ = s.db.Exec(`UPDATE design_canvases SET asset_key = lower(hex(randomblob(16))) WHERE asset_key = ''`)
 }
 
 // GetDesignCanvasByAssetKey resuelve el lienzo dueño de una clave de assets (/canvas-assets/{key}/…).

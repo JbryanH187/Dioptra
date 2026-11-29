@@ -68,9 +68,16 @@ func validTokenFormat(tok string) bool {
 
 // LoadOrCreateToken reutiliza el token de path o crea uno nuevo (32 bytes
 // aleatorios en hex, modo 0600). restrict, si no es nil, endurece los permisos
-// del archivo recién escrito (ACL en Windows); sus errores son best-effort.
+// del archivo (ACL en Windows), tanto al crearlo como al reutilizarlo; sus
+// errores son best-effort.
 func LoadOrCreateToken(path string, restrict func(string) error) (string, error) {
 	if tok := ReadTokenFile(path); tok != "" {
+		// Reutilizado: se vuelve a aplicar la restricción solo-dueño por si el archivo
+		// quedó con permisos amplios (copiado, restaurado o creado por otra versión).
+		_ = os.Chmod(path, 0o600)
+		if restrict != nil {
+			_ = restrict(path)
+		}
 		return tok, nil
 	}
 	buf := make([]byte, tokenBytes)

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -64,7 +65,7 @@ func isJSWhitespaceOrControl(r rune) bool {
 }
 
 // DesignPreviewURLProblem devuelve por qué value no puede ser un preview_url ("" si puede):
-// una URL http(s) de la interfaz loopback (localhost, 127.0.0.1 o [::1], cualquier puerto),
+// una URL http(s) de la interfaz loopback (localhost, 127.0.0.1 o [::1], puerto 1–65535 si se indica),
 // sin credenciales, espacios ni caracteres de control, de a lo sumo 2048 caracteres.
 // Mismos mensajes y reglas que designPreviewUrlProblem de gentle_design.
 func DesignPreviewURLProblem(value string) string {
@@ -92,6 +93,11 @@ func DesignPreviewURLProblem(value string) string {
 	}
 	if !isLoopbackPreviewHost(u.Hostname()) {
 		return "previewUrl must point at localhost, 127.0.0.1 or [::1]"
+	}
+	if port := u.Port(); port != "" {
+		if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
+			return "previewUrl must use a port between 1 and 65535"
+		}
 	}
 	if utf16Len(normalizePreviewURL(u)) > DesignPreviewURLLimit {
 		return fmt.Sprintf("previewUrl must have at most %d characters", DesignPreviewURLLimit)

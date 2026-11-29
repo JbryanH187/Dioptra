@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"mime"
 	"net/http"
 	"net/url"
@@ -25,8 +26,10 @@ const (
 	// propios del bundle local, media local (.mp4/.webm/.mp3/.wav) y tipografías web de
 	// Google Fonts (solo lectura visual), pero bloquea scripts externos, llamadas de red
 	// (connect-src 'none') y montaje en orígenes ajenos (frame-ancestors 'self'). La UI
-	// además monta cada pantalla en <iframe sandbox="allow-scripts"> (origen opaco null).
-	DesignCanvasCSP = "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' https: data: blob:; media-src 'self' data: blob:; font-src 'self' https://fonts.gstatic.com data:; connect-src 'none'; frame-ancestors 'self'"
+	// además monta cada pantalla en <iframe sandbox="allow-scripts"> (origen opaco null), y
+	// `sandbox allow-scripts` da ese mismo origen opaco a una pantalla abierta directamente en
+	// una pestaña («Abrir»): no puede enmarcar ni leer "/" (donde vive el token local).
+	DesignCanvasCSP = "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' https: data: blob:; media-src 'self' data: blob:; font-src 'self' https://fonts.gstatic.com data:; connect-src 'none'; frame-ancestors 'self'; sandbox allow-scripts"
 
 	designCanvasMaxFileBytes  = 8 << 20  // 8 MiB por archivo estático del lienzo
 	designCanvasMaxMediaBytes = 64 << 20 // 64 MiB para videos/audio locales (.mp4/.webm/.mp3/.wav)
@@ -232,7 +235,8 @@ func formatAnnotationsSummary(list []store.CanvasAnnotation) string {
 		}
 		fmt.Fprintf(&b, "- [%s · %s · %s · %s · %s]%s geom=%s — %s",
 			a.ID, a.BoardFile, intent, a.Kind, a.Status, target, string(geomRaw), a.Comment)
-		if a.ResolutionNote != "" {
+		// Filas previas a v9 reabiertas pueden conservar una nota vieja: solo applied/resolved la muestran.
+		if a.ResolutionNote != "" && a.Status != "open" {
 			fmt.Fprintf(&b, " (nota: %s)", a.ResolutionNote)
 		}
 	}
@@ -244,7 +248,7 @@ func formatAnnotationsSummary(list []store.CanvasAnnotation) string {
 func (s *AppServer) handleListCanvases(w http.ResponseWriter, r *http.Request) {
 	out, err := s.CanvasList(r.Context(), mcpserver.CanvasListInput{Project: r.URL.Query().Get("project")})
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		writeCanvasError(w, r, http.StatusInternalServerError, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -259,7 +263,7 @@ func (s *AppServer) handleRegisterCanvas(w http.ResponseWriter, r *http.Request)
 	}
 	out, err := s.CanvasRegister(r.Context(), in)
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		writeCanvasError(w, r, http.StatusBadRequest, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -274,13 +278,14 @@ func (s *AppServer) handleCanvasManifest(w http.ResponseWriter, r *http.Request)
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "lienzo no encontrado"})
 			return
 		}
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		writeCanvasError(w, r, http.StatusInternalServerError, err)
 		return
 	}
 
 	rawManifest, err := readContainedCanvasFile(c.DirPath, c.EntryJSON)
 	if err != nil {
-		writeJSON(w, http.StatusNotFound, map[string]any{"error": fmt.Sprintf("manifiesto inaccesible: %v", err)})
+		log.Printf("dioptra: %s %s: manifiesto inaccesible: %v", r.Method, r.URL.Path, err)
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "manifiesto inaccesible"})
 		return
 	}
 	var manifest any
@@ -290,12 +295,12 @@ func (s *AppServer) handleCanvasManifest(w http.ResponseWriter, r *http.Request)
 	}
 	annotations, err := s.store.ListCanvasAnnotations(r.Context(), c.ProjectKey, c.CanvasID, "all", "")
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		writeCanvasError(w, r, http.StatusInternalServerError, err)
 		return
 	}
 	handoffs, err := s.store.ListCanvasHandoffs(r.Context(), c.ProjectKey, c.CanvasID)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		writeCanvasError(w, r, http.StatusInternalServerError, err)
 		return
 	}
 	// Directorio base relativo donde viven las pantallas *.dc.html respecto a dir_path (p. ej. "project/").
@@ -318,12 +323,42 @@ func (s *AppServer) handleCanvasManifest(w http.ResponseWriter, r *http.Request)
 	})
 }
 
-func writeCanvasStoreError(w http.ResponseWriter, err error) {
+func writeCanvasStoreError(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.Is(err, sql.ErrNoRows) {
-		writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
+		writeCanvasError(w, r, http.StatusNotFound, err)
 		return
 	}
-	writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+	writeCanvasError(w, r, http.StatusBadRequest, err)
+}
+
+// publicErrorText quita del mensaje el texto del error envuelto con %w (p. ej. "sql: no rows in
+// result set" o errores del sistema de archivos): el cliente ve solo el contexto propio de Dioptra.
+func publicErrorText(err error) string {
+	msg := err.Error()
+	for inner := errors.Unwrap(err); inner != nil; inner = errors.Unwrap(inner) {
+		if t := inner.Error(); t != "" && strings.HasSuffix(msg, t) && len(msg) > len(t) {
+			msg = strings.TrimRight(strings.TrimSuffix(msg, t), ": ")
+			break
+		}
+	}
+	// Envuelto pero sin sufijo reconocible (p. ej. %w a mitad del texto): mensaje genérico.
+	if strings.TrimSpace(msg) == "" || (msg == err.Error() && errors.Unwrap(err) != nil) {
+		return "error interno de Dioptra"
+	}
+	return msg
+}
+
+// writeCanvasError responde un error de las rutas del lienzo sin texto interno; el error completo
+// queda en el log del demonio. Los 500 devuelven un mensaje genérico.
+func writeCanvasError(w http.ResponseWriter, r *http.Request, status int, err error) {
+	msg := publicErrorText(err)
+	if status >= http.StatusInternalServerError {
+		msg = "error interno de Dioptra"
+	}
+	if msg != err.Error() {
+		log.Printf("dioptra: %s %s: %d: %v", r.Method, r.URL.Path, status, err)
+	}
+	writeJSON(w, status, map[string]any{"error": msg})
 }
 
 func (s *AppServer) handleResolveCanvasAnnotations(w http.ResponseWriter, r *http.Request) {
@@ -351,7 +386,7 @@ func (s *AppServer) handleResolveCanvasAnnotations(w http.ResponseWriter, r *htt
 		ResolvedBy: resolvedBy,
 	})
 	if err != nil {
-		writeCanvasStoreError(w, err)
+		writeCanvasStoreError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -364,7 +399,7 @@ func (s *AppServer) handleListCanvasHandoffs(w http.ResponseWriter, r *http.Requ
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "lienzo no encontrado"})
 			return
 		}
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		writeCanvasError(w, r, http.StatusInternalServerError, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"count": len(list), "handoffs": list})
@@ -393,7 +428,7 @@ func (s *AppServer) handlePutCanvasHandoff(w http.ResponseWriter, r *http.Reques
 		PartID:     payload.PartID,
 	})
 	if err != nil {
-		writeCanvasStoreError(w, err)
+		writeCanvasStoreError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -409,10 +444,10 @@ func (s *AppServer) handleListCanvasAnnotations(w http.ResponseWriter, r *http.R
 	})
 	if err != nil {
 		if strings.Contains(err.Error(), "intent inválido") {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			writeCanvasError(w, r, http.StatusBadRequest, err)
 			return
 		}
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		writeCanvasError(w, r, http.StatusInternalServerError, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -451,7 +486,7 @@ func (s *AppServer) handleCreateCanvasAnnotation(w http.ResponseWriter, r *http.
 		PartID:         payload.PartID,
 	})
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		writeCanvasError(w, r, http.StatusBadRequest, err)
 		return
 	}
 	s.hub.Broadcast("canvas_annotations_updated", map[string]any{
@@ -495,7 +530,7 @@ func (s *AppServer) handleUpdateCanvasAnnotation(w http.ResponseWriter, r *http.
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "anotación no encontrada"})
 			return
 		}
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		writeCanvasError(w, r, http.StatusBadRequest, err)
 		return
 	}
 	s.hub.Broadcast("canvas_annotations_updated", map[string]any{
@@ -511,7 +546,7 @@ func (s *AppServer) handleUpdateCanvasAnnotation(w http.ResponseWriter, r *http.
 func (s *AppServer) handleDeleteCanvasAnnotation(w http.ResponseWriter, r *http.Request) {
 	ok, err := s.store.DeleteCanvasAnnotation(r.Context(), r.PathValue("project"), r.PathValue("canvasId"), r.PathValue("annId"))
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		writeCanvasError(w, r, http.StatusInternalServerError, err)
 		return
 	}
 	if !ok {

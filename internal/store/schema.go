@@ -92,6 +92,8 @@ func (s *Store) initSchema() error {
 	if err := s.migrate(); err != nil {
 		return err
 	}
+	// Lienzos registrados por un binario anterior tras migrar quedan sin asset_key: se rellenan aquí.
+	s.backfillCanvasAssetKeys()
 
 	// Índice de búsqueda FTS5 con ranking BM25 (tabla nueva `reports_search`; la antigua reports_fts no se toca).
 	s.ensureSearchIndex(context.Background())

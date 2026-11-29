@@ -274,3 +274,80 @@ func TestToken_FileCreateAndReuse(t *testing.T) {
 		t.Fatalf("regeneración: %q (%v)", regen, err)
 	}
 }
+
+// TestToken_RejectsVariants (verificador de 67f43f7): variantes del token, esquemas y rutas
+// alternativas de /mcp responden 401 sin efectos en el store.
+func TestToken_RejectsVariants(t *testing.T) {
+	ts := setupTokenServer(t, testToken)
+	before := reportCount(t, ts.URL)
+	pub := `{"title":"Var","project":"tok","markdown":"# Var"}`
+	call := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"publish_report","arguments":{"title":"Var","project":"tok","markdown":"# Var"}}}`
+	accept := "application/json, text/event-stream"
+
+	tokenVariants := map[string]map[string]string{
+		"token +1":          {"X-Dioptra-Token": testToken + "0"},
+		"token -1":          {"X-Dioptra-Token": testToken[:63]},
+		"hex mayúsculas":    {"X-Dioptra-Token": strings.ToUpper(testToken)},
+		"Basic":             {"Authorization": "Basic " + testToken},
+		"Bearer -1":         {"Authorization": "Bearer " + testToken[:63]},
+		"Bearer mayúsculas": {"Authorization": "Bearer " + strings.ToUpper(testToken)},
+	}
+	for name, h := range tokenVariants {
+		if code, body, _ := doTok(t, http.MethodPost, ts.URL+"/api/reports", pub, h); code != http.StatusUnauthorized || !strings.Contains(body, "invalid_token") {
+			t.Errorf("POST /api/reports con %s: esperaba 401, obtuvo %d (%s)", name, code, body)
+		}
+		h2 := map[string]string{"Accept": accept}
+		for k, v := range h {
+			h2[k] = v
+		}
+		if code, body, _ := doTok(t, http.MethodPost, ts.URL+"/mcp", call, h2); code != http.StatusUnauthorized {
+			t.Errorf("POST /mcp con %s: esperaba 401, obtuvo %d (%s)", name, code, body)
+		}
+	}
+	for _, rq := range []struct{ method, path, body string }{
+		{http.MethodPost, "//mcp", call},
+		{http.MethodPost, "/mcp/", call},
+		{http.MethodHead, "/mcp", ""},
+		{http.MethodGet, "/mcp/", ""},
+		{http.MethodPut, "/api/health", `{}`},
+	} {
+		h := map[string]string{"Accept": accept}
+		if rq.body != "" {
+			h["Content-Type"] = "application/json"
+		}
+		if code, body, _ := doTok(t, rq.method, ts.URL+rq.path, rq.body, h); code != http.StatusUnauthorized {
+			t.Errorf("%s %s sin token: esperaba 401, obtuvo %d (%s)", rq.method, rq.path, code, body)
+		}
+	}
+	if got := reportCount(t, ts.URL); got != before {
+		t.Fatalf("una variante rechazada cambió el store: antes=%d después=%d", before, got)
+	}
+}
+
+// TestToken_ReuseReappliesRestriction: al reutilizar un token existente se vuelve a aplicar
+// la restricción solo-dueño (DACL en Windows / 0600), por si el archivo quedó con permisos amplios.
+func TestToken_ReuseReappliesRestriction(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(path, []byte(testToken+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS != "windows" {
+		_ = os.Chmod(path, 0o644)
+	}
+	restricted := []string{}
+	tok, err := server.LoadOrCreateToken(path, func(p string) error { restricted = append(restricted, p); return nil })
+	if err != nil || tok != testToken {
+		t.Fatalf("reuso: %q (%v)", tok, err)
+	}
+	if len(restricted) != 1 || restricted[0] != path {
+		t.Fatalf("la restricción debe aplicarse al token reutilizado: %v", restricted)
+	}
+	if runtime.GOOS != "windows" {
+		if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != 0o600 {
+			t.Fatalf("permisos tras reuso: %v %v", fi.Mode().Perm(), err)
+		}
+	}
+	if raw, _ := os.ReadFile(path); strings.TrimSpace(string(raw)) != testToken {
+		t.Fatalf("el reuso no debe cambiar el contenido: %q", raw)
+	}
+}
