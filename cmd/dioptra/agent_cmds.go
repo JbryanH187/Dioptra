@@ -143,7 +143,7 @@ func runRender(args []string) error {
 	if err := ensureLocalDaemon(ctx, *port, expandHomePath(*dir)); err != nil {
 		return err
 	}
-	bridge := &mcpserver.HTTPBridgeBackend{BaseURL: fmt.Sprintf("http://127.0.0.1:%d", *port)}
+	bridge := &mcpserver.HTTPBridgeBackend{BaseURL: fmt.Sprintf("http://127.0.0.1:%d", *port), Token: localTokenFunc(expandHomePath(*dir))}
 	pubOut, err := bridge.PublishReport(ctx, pubIn)
 	if err != nil {
 		return err

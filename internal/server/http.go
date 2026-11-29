@@ -47,6 +47,7 @@ type AppServer struct {
 	baseURL      string
 	layoutCfg    layoutagent.Config
 	allowedHosts map[string]struct{}
+	token        string
 	mux          *http.ServeMux
 
 	e2eOnce sync.Once
@@ -65,6 +66,9 @@ type Options struct {
 	BaseURL      string
 	LayoutCfg    layoutagent.Config
 	AllowedHosts []string
+	// Token, si no está vacío, se exige en escrituras y /mcp (ver token.go).
+	// `dioptra serve` siempre lo configura; vacío conserva el comportamiento previo.
+	Token string
 }
 
 // New construye el servidor HTTP completo con todas las rutas REST, SSE, /canvas y /mcp.
@@ -79,6 +83,7 @@ func New(opts Options) *AppServer {
 		baseURL:      base,
 		layoutCfg:    opts.LayoutCfg,
 		allowedHosts: normalizeAllowedHosts(opts.AllowedHosts),
+		token:        strings.TrimSpace(opts.Token),
 		mux:          http.NewServeMux(),
 	}
 	s.registerRoutes()
@@ -104,10 +109,16 @@ func cachedIndexHTML() ([]byte, error) {
 }
 
 // ServeHTTP implementa http.Handler. Toda solicitud pasa primero por la
-// guardia anti DNS-rebinding / CSRF (guard.go).
+// guardia anti DNS-rebinding / CSRF (guard.go) y luego por el token local
+// (token.go) en escrituras y /mcp.
 func (s *AppServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if status, code, msg := guardRequest(r, s.allowedHosts); status != 0 {
 		writeJSON(w, status, map[string]any{"error": code, "message": msg})
+		return
+	}
+	if s.token != "" && tokenRequired(r) && !tokenMatches(requestToken(r), s.token) {
+		w.Header().Set("WWW-Authenticate", `Bearer realm="dioptra"`)
+		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "invalid_token", "message": "Falta el token local de Dioptra o es incorrecto (X-Dioptra-Token)"})
 		return
 	}
 	serveWithGzip(w, r, s.mux)
@@ -251,13 +262,20 @@ func (s *AppServer) registerRoutes() {
 
 		cleanPath := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
 		if cleanPath == "" || cleanPath == "." {
-			if writeCacheHeaders(w, r, "index.html") {
+			if s.token != "" {
+				// El HTML lleva el token de este demonio: nunca se cachea ni se
+				// revalida con ETag (otro demonio tendría otro token).
+				w.Header().Set("Cache-Control", "no-store")
+			} else if writeCacheHeaders(w, r, "index.html") {
 				return
 			}
 			indexBytes, err := cachedIndexHTML()
 			if err != nil {
 				http.Error(w, "index.html no encontrado", http.StatusInternalServerError)
 				return
+			}
+			if s.token != "" {
+				indexBytes = injectTokenMeta(indexBytes, s.token)
 			}
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			_, _ = w.Write(indexBytes)

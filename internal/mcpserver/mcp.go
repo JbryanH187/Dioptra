@@ -305,13 +305,47 @@ type HTTPBridgeBackend struct {
 	BaseURL      string
 	EnsureDaemon func(ctx context.Context) error
 	Client       *http.Client
+	// Token devuelve el token local del demonio (~/.dioptra/token). Se consulta
+	// en cada solicitud, después de EnsureDaemon (que puede crear el archivo al
+	// arrancar `dioptra serve`). Vacío → no se envía cabecera.
+	Token func() string
 }
 
-func (b *HTTPBridgeBackend) client() *http.Client {
-	if b.Client != nil {
-		return b.Client
+// TokenHeader es la cabecera con la que el puente envía el token local.
+const TokenHeader = "X-Dioptra-Token"
+
+// tokenTransport añade X-Dioptra-Token a cada solicitud hacia el demonio.
+type tokenTransport struct {
+	base  http.RoundTripper
+	token func() string
+}
+
+func (t *tokenTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	base := t.base
+	if base == nil {
+		base = http.DefaultTransport
 	}
-	return &http.Client{Timeout: 30 * time.Second}
+	tok := strings.TrimSpace(t.token())
+	if tok == "" || r.Header.Get(TokenHeader) != "" {
+		return base.RoundTrip(r)
+	}
+	clone := r.Clone(r.Context())
+	clone.Header.Set(TokenHeader, tok)
+	return base.RoundTrip(clone)
+}
+
+// client devuelve el cliente HTTP compartido de todas las llamadas del puente;
+// con Token configurado envuelve el transporte (sin mutar b.Client).
+func (b *HTTPBridgeBackend) client() *http.Client {
+	c := &http.Client{Timeout: 30 * time.Second}
+	if b.Client != nil {
+		cp := *b.Client
+		c = &cp
+	}
+	if b.Token != nil {
+		c.Transport = &tokenTransport{base: c.Transport, token: b.Token}
+	}
+	return c
 }
 
 func (b *HTTPBridgeBackend) PublishReport(ctx context.Context, in PublishReportInput) (*PublishReportOutput, error) {

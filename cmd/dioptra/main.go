@@ -95,6 +95,8 @@ func printUsage(out *os.File) {
 	fmt.Fprintln(out, "  dioptra roots list|set <proyecto> <ruta>|remove <proyecto> [--dir ~/.dioptra/reports]")
 	fmt.Fprintln(out, "  dioptra publishers list|init|test <id> [--dir ~/.dioptra/reports]")
 	fmt.Fprintln(out, "")
+	fmt.Fprintln(out, "Token local: serve crea ~/.dioptra/token (junto a --dir/..) y exige X-Dioptra-Token en escrituras HTTP y /mcp;")
+	fmt.Fprintln(out, "  `dioptra mcp`, `open` y `render` lo leen y lo envían solos. GET /api/health y las lecturas siguen abiertas.")
 	fmt.Fprintln(out, "Flujo MCP sin credenciales: el agente anfitrión llama get_layout_contract y envía blocks_override.")
 	fmt.Fprintln(out, "Sintetizador local opcional para `render`: DIOPTRA_LAYOUT_CLI=\"claude -p\" (CLI autenticada que lee stdin)")
 	fmt.Fprintln(out, "  o adaptador HTTP secundario: DIOPTRA_LAYOUT_API_KEY, DIOPTRA_LAYOUT_MODEL, DIOPTRA_LAYOUT_PROVIDER,")
@@ -143,11 +145,18 @@ func runServe(args []string) error {
 		extraHosts = strings.Split(*allowHost, ",")
 	}
 
+	// Token local (S1): siempre configurado antes de escuchar; escrituras y /mcp lo exigen.
+	token, err := loadServeToken(reportsDir)
+	if err != nil {
+		return err
+	}
+
 	appSrv := server.New(server.Options{
 		Store:        st,
 		BaseURL:      baseURL,
 		LayoutCfg:    layoutagent.ConfigFromEnv(),
 		AllowedHosts: extraHosts,
+		Token:        token,
 	})
 
 	// Vigilante ligero de archivos .md nuevos depositados directamente en disco
@@ -239,6 +248,7 @@ func runMCP(args []string) error {
 		EnsureDaemon: func(ctx context.Context) error {
 			return ensureLocalDaemon(ctx, *port, reportsDir)
 		},
+		Token: localTokenFunc(reportsDir),
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -304,7 +314,7 @@ func runOpen(args []string) error {
 			proj = filepath.Base(filepath.Dir(mustAbs(fileArg)))
 		}
 
-		bridge := &mcpserver.HTTPBridgeBackend{BaseURL: baseURL}
+		bridge := &mcpserver.HTTPBridgeBackend{BaseURL: baseURL, Token: localTokenFunc(reportsDir)}
 		pubOut, err := bridge.PublishReport(ctx, mcpserver.PublishReportInput{
 			IdempotencyKey:  "file:" + filepath.ToSlash(mustAbs(fileArg)),
 			Title:           title,

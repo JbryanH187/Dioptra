@@ -412,3 +412,64 @@ func TestNewMCPServer_CanvasToolsSchemaValidation_PinBoxAndHighlight(t *testing.
 		}
 	}
 }
+
+// TestHTTPBridgeBackend_SendsToken (S1): el puente stdio lee el token después de
+// EnsureDaemon y lo envía en X-Dioptra-Token en cada solicitud al demonio.
+func TestHTTPBridgeBackend_SendsToken(t *testing.T) {
+	var seen []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = append(seen, r.Method+" "+r.URL.Path+" "+r.Header.Get("X-Dioptra-Token"))
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodPost {
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"ok":true,"id":"r_1"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"count":0,"reports":[]}`))
+	}))
+	defer srv.Close()
+
+	ensured := false
+	tokenReadAfterEnsure := true
+	for _, withClient := range []bool{false, true} {
+		seen = nil
+		b := &HTTPBridgeBackend{
+			BaseURL:      srv.URL,
+			EnsureDaemon: func(context.Context) error { ensured = true; return nil },
+			Token: func() string {
+				if !ensured {
+					tokenReadAfterEnsure = false
+				}
+				return "tok-123"
+			},
+		}
+		if withClient {
+			b.Client = &http.Client{}
+		}
+		if _, err := b.PublishReport(context.Background(), PublishReportInput{Title: "t", Project: "p", Markdown: "# t"}); err != nil {
+			t.Fatalf("PublishReport: %v", err)
+		}
+		if _, err := b.ListReports(context.Background(), ListReportsInput{}); err != nil {
+			t.Fatalf("ListReports: %v", err)
+		}
+		if len(seen) != 2 || !strings.HasSuffix(seen[0], " tok-123") || !strings.HasSuffix(seen[1], " tok-123") {
+			t.Fatalf("withClient=%v: cabecera de token ausente: %q", withClient, seen)
+		}
+		if withClient && b.Client.Transport != nil {
+			t.Fatalf("el puente no debe mutar el http.Client provisto")
+		}
+	}
+	if !tokenReadAfterEnsure {
+		t.Fatalf("el token se leyó antes de EnsureDaemon")
+	}
+
+	// Sin token disponible no se envía la cabecera (comportamiento previo).
+	seen = nil
+	b := &HTTPBridgeBackend{BaseURL: srv.URL, Token: func() string { return "" }}
+	if _, err := b.ListReports(context.Background(), ListReportsInput{}); err != nil {
+		t.Fatalf("ListReports: %v", err)
+	}
+	if len(seen) != 1 || !strings.HasSuffix(seen[0], "/api/reports ") {
+		t.Fatalf("sin token no debe enviarse cabecera: %q", seen)
+	}
+}

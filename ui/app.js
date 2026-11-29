@@ -7,6 +7,7 @@
 // ==========================================================================
 
 import './components/index.js';
+import { dxFetchWrite } from './components/dx-share-menu.js';
 
 const EMPTY_WELCOME_ENVELOPE = {
   v: 1,
@@ -346,9 +347,8 @@ async function bootstrap() {
     if (!activeId || !checkId) return;
 
     try {
-      const resp = await fetch(`/api/reports/${encodeURIComponent(activeId)}/check`, {
+      const resp = await dxFetchWrite(`/api/reports/${encodeURIComponent(activeId)}/check`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({ id: checkId, done })
       });
       if (!resp.ok) {

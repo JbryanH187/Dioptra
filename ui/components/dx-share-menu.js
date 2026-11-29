@@ -7,6 +7,27 @@
 
 import { adoptSheets, clearNode, createSheet, createUiIcon, el } from './shared.js';
 
+// --------------------------------------------------------------------------
+// dxFetchWrite: helper común de TODAS las escrituras de la UI (S1 v1.4.0).
+// El demonio entrega su token local en <meta name="dioptra-token"> (sin script
+// inline, compatible con script-src 'self'); toda escritura (POST/PUT/PATCH/
+// DELETE) lo envía en X-Dioptra-Token. Vive aquí porque este módulo ya está
+// embebido y lo importan dx-design-canvas.js y app.js.
+// --------------------------------------------------------------------------
+export function dxLocalToken() {
+  const meta = typeof document !== 'undefined' ? document.querySelector('meta[name="dioptra-token"]') : null;
+  return meta ? String(meta.getAttribute('content') || '').trim() : '';
+}
+
+export function dxFetchWrite(url, { method = 'POST', body, headers = {}, ...rest } = {}) {
+  const h = new Headers(headers);
+  if (!h.has('Accept')) h.set('Accept', 'application/json');
+  if (body !== undefined && !h.has('Content-Type')) h.set('Content-Type', 'application/json');
+  const token = dxLocalToken();
+  if (token) h.set('X-Dioptra-Token', token);
+  return fetch(url, { ...rest, method, headers: h, body, credentials: 'same-origin' });
+}
+
 const shareMenuSheet = createSheet(`
   *, *::before, *::after {
     box-sizing: border-box;
@@ -915,9 +936,8 @@ export class DxShareMenu extends HTMLElement {
     if (titleEl) titleEl.textContent = 'Enviando…';
 
     try {
-      const resp = await fetch(`/api/publishers/${encodeURIComponent(dest.id)}/send`, {
+      const resp = await dxFetchWrite(`/api/publishers/${encodeURIComponent(dest.id)}/send`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({
           targetType: this._ctx.targetType,
           id: this._ctx.id,

@@ -7,7 +7,7 @@
 
 import { adoptSheets, clearNode, createSheet, createUiIcon, el } from './shared.js';
 import { BoardAnnotationOverlay } from './canvas-annotator.js';
-import './dx-share-menu.js';
+import { dxFetchWrite } from './dx-share-menu.js';
 
 const designCanvasSheet = createSheet(`
   :host {
@@ -1436,9 +1436,8 @@ export class DxDesignCanvas extends HTMLElement {
       saveBtn.disabled = true;
       try {
         const url = `/api/canvases/${encodeURIComponent(this._canvas.projectKey)}/${encodeURIComponent(this._canvas.canvasId)}/annotations`;
-        const resp = await fetch(url, {
+        const resp = await dxFetchWrite(url, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
           body: JSON.stringify({
             pageId: d.pageId,
             boardFile: d.boardFile,
@@ -1514,9 +1513,8 @@ export class DxDesignCanvas extends HTMLElement {
   async _updateAnnotationStatus(ann, nextStatus) {
     if (!this._canvas) return;
     const url = `/api/canvases/${encodeURIComponent(this._canvas.projectKey)}/${encodeURIComponent(this._canvas.canvasId)}/annotations/${encodeURIComponent(ann.id)}`;
-    const resp = await fetch(url, {
+    const resp = await dxFetchWrite(url, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({ status: nextStatus })
     });
     if (resp.ok) {
@@ -1533,7 +1531,7 @@ export class DxDesignCanvas extends HTMLElement {
   async _deleteAnnotation(ann) {
     if (!this._canvas) return;
     const url = `/api/canvases/${encodeURIComponent(this._canvas.projectKey)}/${encodeURIComponent(this._canvas.canvasId)}/annotations/${encodeURIComponent(ann.id)}`;
-    const resp = await fetch(url, { method: 'DELETE', headers: { Accept: 'application/json' } });
+    const resp = await dxFetchWrite(url, { method: 'DELETE' });
     if (resp.ok) {
       this._annotations = this._annotations.filter((a) => a.id !== ann.id);
       if (this._selectedAnnId === ann.id) this._selectedAnnId = '';
