@@ -7,7 +7,7 @@
 // ==========================================================================
 
 import './components/index.js';
-import { dxFetchWrite } from './components/dx-share-menu.js';
+import { dxFetchWrite } from './components/dx-fetch.js';
 
 const EMPTY_WELCOME_ENVELOPE = {
   v: 1,
@@ -456,6 +456,16 @@ function startLocalSSEStream() {
       }
     });
 
+    stream.addEventListener('canvas_handoff_updated', (ev) => {
+      try {
+        const data = JSON.parse(ev.data || '{}');
+        liveChannel?.postMessage({ type: 'canvas_handoff_updated', detail: data });
+        app.notifyCanvasSSE?.('canvas_handoff_updated', data);
+      } catch {
+        // noop
+      }
+    });
+
     stream.addEventListener('error', () => {
       sseHealthy = false;
       liveChannel?.postMessage({ type: 'sse_status', healthy: false });
@@ -514,6 +524,8 @@ function connectLiveUpdates() {
           app.notifyCanvasSSE?.('canvas_updated', msg.detail);
         } else if (msg.type === 'canvas_annotations_updated') {
           app.notifyCanvasSSE?.('canvas_annotations_updated', msg.detail);
+        } else if (msg.type === 'canvas_handoff_updated') {
+          app.notifyCanvasSSE?.('canvas_handoff_updated', msg.detail);
         }
       } catch (err) {
         console.warn('Dioptra: error procesando mensaje multi-pestaña:', err);

@@ -25,7 +25,11 @@ import (
 
 const (
 	// MainCSP es la política de seguridad inmutable de la aplicación principal (Requerimiento 3).
-	MainCSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'"
+	// frame-src (v1.4.0 S5): las pantallas del lienzo ('self') y, para «Comparar», la app en
+	// ejecución solo en loopback. Sin [::1]: CSP no tiene forma de host IPv6 y los navegadores
+	// descartan esa fuente con un error; la UI ofrece abrir esa vista en una pestaña nueva.
+	MainCSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; " +
+		"frame-src 'self' http://localhost:* http://127.0.0.1:* https://localhost:* https://127.0.0.1:*"
 
 	// CanvasIsolatedCSP es la política desacoplada exclusiva para /canvas/{docId}/{blockId} (§4.9).
 	// Permite recursos locales propios ('self', incluyendo /fonts/ locales WOFF2, bundles IIFE y videos MP4)
