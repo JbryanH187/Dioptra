@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="es" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <title>2 · Mapa Ortogonal de Dependencias 90° · GROMA v1</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Marcellus&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="./groma-theme.css">
+  <script src="./support.js"></script>
+  <script src="./groma-emblem.js"></script>
+  <style>
+    .board { width: 1440px; height: 900px; }
+    .map-grid { display: grid; grid-template-columns: minmax(0, 1fr) 316px; gap: 18px; flex: 1; min-height: 0; }
+    .svg-stage { background: var(--sky-surface); border: 1px solid var(--line-mid); box-shadow: var(--elev-sm); display: flex; flex-direction: column; overflow: hidden; }
+    .svg-bar { padding: 10px 14px; border-bottom: 1px solid var(--line-hair); display: flex; align-items: center; justify-content: space-between; background: var(--sky-raised); }
+    .svg-canvas { flex: 1; background-color: var(--sky-canvas); background-image: linear-gradient(to right, var(--grid-dot) 1px, transparent 1px), linear-gradient(to bottom, var(--grid-dot) 1px, transparent 1px); background-size: 32px 32px; display: grid; place-items: center; }
+    .node-box { cursor: pointer; transition: opacity 140ms; }
+    .node-box:hover rect.n-bg { stroke: var(--crimson); stroke-width: 2; }
+    .insp { padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+    .rel-item { padding: 8px 10px; border: 1px solid var(--line-hair); background: var(--sky-sunken); display: flex; align-items: center; justify-content: space-between; font-size: 12px; }
+  </style>
+</head>
+<body>
+<x-dc class="gr-stage board">
+  <div class="gr-shell">
+    <aside class="gr-sidebar">
+      <div class="gr-brand-head">
+        <div class="gr-emblem-stage" data-groma-emblem="full"></div>
+        <div>
+          <div class="gr-brand-title">GROMA</div>
+          <div class="gr-brand-sub">ARQUITECTURA · v1</div>
+        </div>
+      </div>
+      <nav class="gr-nav">
+        <div>
+          <div class="gr-nav-label"><span>Vista Global</span><span>2</span></div>
+          <a class="gr-nav-item" href="04-Catalogo-Sistemas.dc.html"><span>Catálogo de Sistemas</span><span class="gr-code-pill">06</span></a>
+          <a class="gr-nav-item active" href="05-Mapa-Dependencias.dc.html"><span>Mapa de Dependencias 90°</span><span class="gr-code-pill">90°</span></a>
+        </div>
+        <div>
+          <div class="gr-nav-label"><span>Dominio · Comercio</span><span>2</span></div>
+          <a class="gr-nav-item" href="06-Vista-Sistema.dc.html"><span>Checkout 2.0</span><span class="gr-code-pill">CK</span></a>
+          <a class="gr-nav-item" href="06-Vista-Sistema.dc.html"><span>Punto de Venta Móvil</span><span class="gr-code-pill">PV</span></a>
+        </div>
+        <div>
+          <div class="gr-nav-label"><span>Dominio · Finanzas</span><span>2</span></div>
+          <a class="gr-nav-item" href="06-Vista-Sistema.dc.html"><span>Cuentas y Saldos</span><span class="gr-code-pill">CS</span></a>
+          <a class="gr-nav-item" href="06-Vista-Sistema.dc.html"><span>Motor de Pagos</span><span class="gr-code-pill">PG</span></a>
+        </div>
+      </nav>
+      <div class="gr-sidebar-foot"><span>Rol sesión</span><div class="gr-role-seg"><span class="on">Publicador</span><span>Lector</span></div></div>
+    </aside>
+
+    <div class="gr-splitter"></div>
+
+    <main class="gr-main">
+      <header class="gr-masthead">
+        <div class="gr-crumb"><span>GROMA</span><span>/</span><strong>Mapa Ortogonal de Dependencias 90°</strong></div>
+        <div class="gr-actions">
+          <span class="gr-badge b-info">━ Carmesí: Depende de</span>
+          <span class="gr-badge b-ok">━ Cristal: Consumido por</span>
+          <a class="gr-btn" href="08-Modo-Oscuro-Violeta.dc.html">Presentar (F)</a>
+        </div>
+      </header>
+
+      <div class="gr-content">
+        <div class="map-grid">
+          <section class="svg-stage">
+            <div class="svg-bar">
+              <span class="gr-mono" style="font-size:11px; color:var(--text-soft);">TRAZO ESTRICTO 90° · HAZ CLIC EN CUALQUIER NODO PARA INSPECCIONAR</span>
+              <div style="display:flex; gap:6px;">
+                <span class="gr-badge b-old">Zoom 100%</span>
+                <span class="gr-badge b-ok">5 sistemas activos</span>
+              </div>
+            </div>
+            <div class="svg-canvas">
+              <svg width="780" height="620" viewBox="0 0 780 620" fill="none">
+                <defs>
+                  <marker id="arrCrim" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 8 5 L 0 9 z" fill="#9E1B24"/></marker>
+                  <marker id="arrCrys" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 8 5 L 0 9 z" fill="#117A91"/></marker>
+                </defs>
+
+                <!-- Aristas Ortogonales 90° Cristal (Consumidores hacia Checkout 2.0) -->
+                <path d="M 190 120 H 290 V 280 H 310" stroke="#117A91" stroke-width="2.2" marker-end="url(#arrCrys)"/>
+                <text x="206" y="108" fill="#117A91" font-family="IBM Plex Mono" font-size="10">POST /cobros</text>
+
+                <!-- Aristas Ortogonales 90° Carmesí (Checkout 2.0 depende de Cuentas, Pagos, Inventario) -->
+                <path d="M 490 275 H 550 V 130 H 580" stroke="#9E1B24" stroke-width="2.2" marker-end="url(#arrCrim)"/>
+                <path d="M 490 300 H 580" stroke="#9E1B24" stroke-width="2.2" marker-end="url(#arrCrim)"/>
+                <path d="M 490 325 H 550 V 475 H 580" stroke="#9E1B24" stroke-width="2.2" marker-end="url(#arrCrim)"/>
+                <path d="M 670 175 V 255" stroke="#9E1B24" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arrCrim)"/>
+
+                <text x="502" y="264" fill="#9E1B24" font-family="IBM Plex Mono" font-size="10">saldos</text>
+                <text x="502" y="293" fill="#9E1B24" font-family="IBM Plex Mono" font-size="10">pagos</text>
+                <text x="502" y="343" fill="#9E1B24" font-family="IBM Plex Mono" font-size="10">stock</text>
+
+                <!-- Nodo PV (Consumidor) -->
+                <g class="node-box" data-node="pv">
+                  <rect class="n-bg" x="30" y="78" width="160" height="84" fill="#FFFFFF" stroke="#2AA8C4" stroke-width="1.5"/>
+                  <rect x="30" y="78" width="160" height="3" fill="#117A91"/>
+                  <text x="44" y="102" fill="#117A91" font-family="IBM Plex Mono" font-size="10" font-weight="600">PV · COMERCIO</text>
+                  <text x="44" y="124" fill="#1B1426" font-family="Marcellus" font-size="16">PDV Móvil</text>
+                  <text x="44" y="145" fill="#594C6E" font-family="IBM Plex Mono" font-size="10">v0.9 · En construcción</text>
+                </g>
+
+                <!-- Nodo Central Checkout 2.0 (Seleccionado con mira oro) -->
+                <g class="node-box" data-node="ck">
+                  <rect class="n-bg" x="310" y="248" width="180" height="104" fill="#FFFFFF" stroke="#9E1B24" stroke-width="2"/>
+                  <rect x="310" y="248" width="180" height="3.5" fill="#9E1B24"/>
+                  <path d="M 310 258 V 248 H 320" stroke="#C29132" stroke-width="2.5"/>
+                  <path d="M 490 342 V 352 H 480" stroke="#C29132" stroke-width="2.5"/>
+                  <text x="326" y="274" fill="#9E1B24" font-family="IBM Plex Mono" font-size="11" font-weight="600">CK · FOCO ACTIVO</text>
+                  <text x="326" y="300" fill="#1B1426" font-family="Marcellus" font-size="20">Checkout 2.0</text>
+                  <text x="326" y="324" fill="#0E6375" font-family="IBM Plex Mono" font-size="11">v2.3 · Salud 100%</text>
+                </g>
+
+                <!-- Nodo Crédito -->
+                <g class="node-box" data-node="cs">
+                  <rect class="n-bg" x="580" y="88" width="174" height="86" fill="#FFFFFF" stroke="#2C223D" stroke-opacity="0.3"/>
+                  <rect x="580" y="88" width="174" height="3" fill="#9E1B24"/>
+                  <text x="594" y="112" fill="#7A5612" font-family="IBM Plex Mono" font-size="10" font-weight="600">CS · FINANZAS</text>
+                  <text x="594" y="135" fill="#1B1426" font-family="Marcellus" font-size="16">Cuentas y Saldos</text>
+                  <text x="594" y="156" fill="#594C6E" font-family="IBM Plex Mono" font-size="10">v4.1 · 100% salud</text>
+                </g>
+
+                <!-- Nodo Pagos -->
+                <g class="node-box" data-node="pg">
+                  <rect class="n-bg" x="580" y="257" width="174" height="86" fill="#FFFFFF" stroke="#2C223D" stroke-opacity="0.3"/>
+                  <rect x="580" y="257" width="174" height="3" fill="#9E1B24"/>
+                  <text x="594" y="281" fill="#7A5612" font-family="IBM Plex Mono" font-size="10" font-weight="600">PG · FINANZAS</text>
+                  <text x="594" y="304" fill="#1B1426" font-family="Marcellus" font-size="16">Motor de Pagos</text>
+                  <text x="594" y="325" fill="#594C6E" font-family="IBM Plex Mono" font-size="10">v2.0 · 92% salud</text>
+                </g>
+
+                <!-- Nodo Inventario -->
+                <g class="node-box" data-node="in">
+                  <rect class="n-bg" x="580" y="432" width="174" height="86" fill="#FFFFFF" stroke="#2C223D" stroke-opacity="0.3"/>
+                  <rect x="580" y="432" width="174" height="3" fill="#C29132"/>
+                  <text x="594" y="456" fill="#7A5612" font-family="IBM Plex Mono" font-size="10" font-weight="600">IN · LOGÍSTICA</text>
+                  <text x="594" y="479" fill="#1B1426" font-family="Marcellus" font-size="16">Inventario Omni.</text>
+                  <text x="594" y="500" fill="#7A5612" font-family="IBM Plex Mono" font-size="10">v1.8 · 1 ADR &gt;90d</text>
+                </g>
+              </svg>
+            </div>
+          </section>
+
+          <!-- Ficha Lateral Interactiva del Nodo -->
+          <aside class="gr-card gr-reticle insp">
+            <div>
+              <div class="gr-mono" style="font-size:10px; color:var(--gilt-text); letter-spacing:0.1em;">INSPECTOR DE NODO</div>
+              <h2 id="nTitle" style="margin:6px 0 4px; font:400 24px/1.15 var(--font-display);">Checkout 2.0</h2>
+              <div id="nMeta" class="gr-mono" style="font-size:11px; color:var(--text-soft);">CK · Comercio · v2.3 · Vigente</div>
+            </div>
+
+            <p id="nDesc" style="margin:0; font-size:13px; color:var(--text-secondary);">Orquestador de punto de cobro en sucursales físicas. Integra biometría, autorización bancaria, registro en saldo y emisión de ticket.</p>
+
+            <div>
+              <div class="gr-mono" style="font-size:10px; color:var(--crimson); font-weight:600; margin-bottom:6px;">DEPENDE DE (EJE CARMESÍ)</div>
+              <div id="nOut" style="display:flex; flex-direction:column; gap:6px;">
+                <div class="rel-item"><span>Cuentas y Saldos (CS)</span><span class="gr-badge b-info">REST</span></div>
+                <div class="rel-item"><span>Motor de Pagos (PG)</span><span class="gr-badge b-info">REST</span></div>
+                <div class="rel-item"><span>Inventario Omni. (IN)</span><span class="gr-badge b-wip">Event</span></div>
+              </div>
+            </div>
+
+            <div>
+              <div class="gr-mono" style="font-size:10px; color:var(--crystal); font-weight:600; margin-bottom:6px;">CONSUMIDO POR (EJE CRISTAL)</div>
+              <div id="nIn" style="display:flex; flex-direction:column; gap:6px;">
+                <div class="rel-item"><span>Punto de Venta Móvil (PV)</span><span class="gr-badge b-ok">POST /cobros</span></div>
+              </div>
+            </div>
+
+            <div style="margin-top:auto; display:flex; flex-direction:column; gap:8px;">
+              <a class="gr-btn gr-btn-primary" href="06-Vista-Sistema.dc.html">Abrir ficha de sistema →</a>
+              <a class="gr-btn" href="07-Visor-Artefacto.dc.html">Ver flujo interactivo CK</a>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </main>
+  </div>
+</x-dc>
+<script>
+var NODES = {
+  ck: { t: 'Checkout 2.0', m: 'CK · Comercio · v2.3 · Vigente', d: 'Orquestador de punto de cobro en sucursales físicas. Integra biometría, autorización bancaria, registro en saldo y emisión de ticket.' },
+  cs: { t: 'Cuentas y Saldos', m: 'CS · Finanzas · v4.1 · Vigente', d: 'Fuente autoritativa de saldos vencidos, cuentas por cobrar y reglas de amortización.' },
+  pg: { t: 'Motor de Pagos', m: 'PG · Finanzas · v2.0 · Vigente', d: 'Procesador transaccional idempotente de pagos, distribución a cuentas y folios de comprobante.' },
+  in: { t: 'Inventario Omnicanal', m: 'IN · Logística · v1.8 · Revisar >90d', d: 'Servicio de reserva y descuento de existencias en tienda y CEDIS.' },
+  pv: { t: 'Punto de Venta Móvil', m: 'PV · Comercio · v0.9 · En construcción', d: 'Aplicación móvil de piso de venta que delega el cierre de cobro en Checkout 2.0.' }
+};
+document.querySelectorAll('.node-box').forEach(function (g) {
+  g.addEventListener('click', function () {
+    var k = g.getAttribute('data-node'), d = NODES[k];
+    if (!d) return;
+    document.getElementById('nTitle').textContent = d.t;
+    document.getElementById('nMeta').textContent = d.m;
+    document.getElementById('nDesc').textContent = d.d;
+  });
+});
+</script>
+</body>
+</html>

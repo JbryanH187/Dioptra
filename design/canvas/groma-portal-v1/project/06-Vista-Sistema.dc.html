@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="es" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <title>3 · Vista de Sistema (Checkout 2.0 · 7 Pestañas) · GROMA v1</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Marcellus&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="./groma-theme.css">
+  <script src="./support.js"></script>
+  <script src="./groma-emblem.js"></script>
+  <style>
+    .board { width: 1440px; height: 900px; }
+    .sys-hero { padding: 18px 22px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+    .sys-grid { display: grid; grid-template-columns: minmax(0, 1fr) 304px; gap: 18px; }
+    .rel-chip { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border: 1px solid var(--line-hair); background: var(--sky-sunken); font-size: 12px; }
+    .rel-chip:hover { border-color: var(--crimson); }
+  </style>
+</head>
+<body>
+<x-dc class="gr-stage board">
+  <div class="gr-shell">
+    <aside class="gr-sidebar">
+      <div class="gr-brand-head">
+        <div class="gr-emblem-stage" data-groma-emblem="full"></div>
+        <div><div class="gr-brand-title">GROMA</div><div class="gr-brand-sub">ARQUITECTURA · v1</div></div>
+      </div>
+      <nav class="gr-nav">
+        <div>
+          <div class="gr-nav-label"><span>Vista Global</span><span>2</span></div>
+          <a class="gr-nav-item" href="04-Catalogo-Sistemas.dc.html"><span>Catálogo de Sistemas</span><span class="gr-code-pill">06</span></a>
+          <a class="gr-nav-item" href="05-Mapa-Dependencias.dc.html"><span>Mapa de Dependencias 90°</span><span class="gr-code-pill">90°</span></a>
+        </div>
+        <div>
+          <div class="gr-nav-label"><span>Dominio · Comercio</span><span>2</span></div>
+          <a class="gr-nav-item active" href="06-Vista-Sistema.dc.html"><span>Checkout 2.0</span><span class="gr-code-pill">CK</span></a>
+          <a class="gr-nav-item" href="06-Vista-Sistema.dc.html"><span>Punto de Venta Móvil</span><span class="gr-code-pill">PV</span></a>
+        </div>
+        <div>
+          <div class="gr-nav-label"><span>Dominio · Finanzas</span><span>2</span></div>
+          <a class="gr-nav-item" href="06-Vista-Sistema.dc.html"><span>Cuentas y Saldos</span><span class="gr-code-pill">CS</span></a>
+          <a class="gr-nav-item" href="06-Vista-Sistema.dc.html"><span>Motor de Pagos</span><span class="gr-code-pill">PG</span></a>
+        </div>
+      </nav>
+      <div class="gr-sidebar-foot"><span>Rol sesión</span><div class="gr-role-seg"><span class="on">Publicador</span><span>Lector</span></div></div>
+    </aside>
+
+    <div class="gr-splitter"></div>
+
+    <main class="gr-main">
+      <header class="gr-masthead">
+        <div class="gr-crumb">
+          <a href="04-Catalogo-Sistemas.dc.html">Catálogo</a><span>/</span><span>Comercio</span><span>/</span><strong>Checkout 2.0 (CK)</strong>
+        </div>
+        <div class="gr-actions">
+          <a class="gr-btn" href="05-Mapa-Dependencias.dc.html">Ver en Mapa 90°</a>
+          <a class="gr-btn gr-btn-primary" href="09-Command-Palette-y-Publicar.dc.html">Publicar nueva versión</a>
+        </div>
+      </header>
+
+      <div class="gr-content">
+        <section class="gr-card gr-reticle sys-hero">
+          <div>
+            <div style="display:flex; align-items:center; gap:8px; margin-bottom:6px;">
+              <span class="gr-badge b-ok">VIGENTE</span>
+              <span class="gr-badge b-old">v2.3</span>
+              <span class="gr-mono" style="font-size:11px; color:var(--text-soft);">Owner: Coordinación de Arquitectura · Salud Documental 100%</span>
+            </div>
+            <h1 style="margin:0; font:400 28px/1.15 var(--font-display);">Checkout 2.0 — Plataforma de Cobro y Liquidacións en Tienda</h1>
+          </div>
+          <a class="gr-btn gr-btn-crystal" href="07-Visor-Artefacto.dc.html">Abrir flujo principal →</a>
+        </section>
+
+        <!-- 7 Pestañas integradas con contadores vivos -->
+        <div class="gr-tabs" role="tablist" id="sysTabs">
+          <button class="gr-tab active" data-t="all" type="button">Resumen <span class="gr-tab-cnt">15</span></button>
+          <button class="gr-tab" data-t="flujo" type="button">Flujos <span class="gr-tab-cnt">3</span></button>
+          <button class="gr-tab" data-t="c4" type="button">Diagramas C4 <span class="gr-tab-cnt">2</span></button>
+          <button class="gr-tab" data-t="api" type="button">APIs <span class="gr-tab-cnt">4</span></button>
+          <button class="gr-tab" data-t="adr" type="button">Docs &amp; ADRs <span class="gr-tab-cnt">5</span></button>
+          <button class="gr-tab" data-t="video" type="button">Videos <span class="gr-tab-cnt">1</span></button>
+          <button class="gr-tab" data-t="hist" type="button">Historial <span class="gr-tab-cnt">6</span></button>
+        </div>
+
+        <div class="sys-grid">
+          <section class="gr-table-wrap">
+            <div class="gr-table-head">
+              <h2 class="gr-section-h2"><span class="gr-diamond"></span>Artefactos Publicados de Checkout 2.0</h2>
+              <span class="gr-mono" style="font-size:11px; color:var(--text-soft);">Clic en cualquier fila → Visor Full-Width</span>
+            </div>
+            <table class="gr-table">
+              <thead><tr><th>Artefacto</th><th>Categoría</th><th>Versión</th><th>Vigencia</th><th>Actualizado</th></tr></thead>
+              <tbody id="artRows">
+                <tr data-k="flujo" onclick="location.href='07-Visor-Artefacto.dc.html'" style="cursor:pointer;">
+                  <td><strong>Flujo E2E: Cobro y Liquidación (6 láminas interactivas)</strong></td>
+                  <td><span class="gr-badge b-ok">Flujo</span></td><td class="gr-mono">v2.3</td><td><span class="gr-badge b-ok">Vigente</span></td><td class="gr-mono">2026-11-27</td>
+                </tr>
+                <tr data-k="c4" onclick="location.href='07-Visor-Artefacto.dc.html'" style="cursor:pointer;">
+                  <td><strong>Diagrama C4 Nivel 2: Contenedores y BDs de Checkout 2.0</strong></td>
+                  <td><span class="gr-badge b-ok">C4</span></td><td class="gr-mono">v2.3</td><td><span class="gr-badge b-ok">Vigente</span></td><td class="gr-mono">2026-11-26</td>
+                </tr>
+                <tr data-k="api" onclick="location.href='07-Visor-Artefacto.dc.html'" style="cursor:pointer;">
+                  <td><strong class="gr-mono">POST /checkout/v2/pagos</strong> — Autorización y ticket</td>
+                  <td><span class="gr-badge b-info">OpenAPI</span></td><td class="gr-mono">v2.3</td><td><span class="gr-badge b-ok">Vigente</span></td><td class="gr-mono">2026-11-25</td>
+                </tr>
+                <tr data-k="adr" onclick="location.href='07-Visor-Artefacto.dc.html'" style="cursor:pointer;">
+                  <td><strong>ADR-021: Idempotencia por clave de operación en Pagos</strong></td>
+                  <td><span class="gr-badge b-wip">ADR</span></td><td class="gr-mono">v2.2</td><td><span class="gr-badge b-ok">Vigente</span></td><td class="gr-mono">2026-11-18</td>
+                </tr>
+                <tr data-k="video" onclick="location.href='07-Visor-Artefacto.dc.html'" style="cursor:pointer;">
+                  <td><strong>Walkthrough con capítulos: Flujo de Checkout 72 s</strong></td>
+                  <td><span class="gr-badge b-info">Video</span></td><td class="gr-mono">v2.3</td><td><span class="gr-badge b-ok">Vigente</span></td><td class="gr-mono">2026-11-26</td>
+                </tr>
+                <tr data-k="hist" onclick="location.href='07-Visor-Artefacto.dc.html'" style="cursor:pointer; opacity:0.7;">
+                  <td>Flujo E2E: Cobro en Checkout 2.0 (versión anterior)</td>
+                  <td><span class="gr-badge b-old">Flujo</span></td><td class="gr-mono">v2.1</td><td><span class="gr-badge b-old">Obsoleto</span></td><td class="gr-mono">2026-09-12</td>
+                </tr>
+              </tbody>
+            </table>
+          </section>
+
+          <aside class="gr-card gr-reticle" style="padding:16px; display:flex; flex-direction:column; gap:12px;">
+            <div class="gr-mono" style="font-size:10px; color:var(--gilt-text); letter-spacing:0.1em;">RELACIONES CLICABLES</div>
+            <div style="font:600 11px/1.2 var(--font-mono); color:var(--crimson);">DEPENDE DE (3)</div>
+            <a class="rel-chip" href="05-Mapa-Dependencias.dc.html"><span>Cuentas y Saldos</span><span class="gr-code-pill">CS</span></a>
+            <a class="rel-chip" href="05-Mapa-Dependencias.dc.html"><span>Motor de Pagos</span><span class="gr-code-pill">PG</span></a>
+            <a class="rel-chip" href="05-Mapa-Dependencias.dc.html"><span>Inventario Omni.</span><span class="gr-code-pill">IN</span></a>
+
+            <div style="font:600 11px/1.2 var(--font-mono); color:var(--crystal); margin-top:6px;">CONSUMIDO POR (1)</div>
+            <a class="rel-chip" href="05-Mapa-Dependencias.dc.html"><span>PDV Móvil</span><span class="gr-code-pill">PV</span></a>
+
+            <div style="margin-top:auto; padding-top:10px; border-top:1px solid var(--line-hair); font-size:12px; color:var(--text-soft);">
+              Origen sincronizado: reportes exportados desde <strong>DioptraEngine</strong> hacia Drive/Sheets.
+            </div>
+          </aside>
+        </div>
+      </div>
+    </main>
+  </div>
+</x-dc>
+<script>
+document.querySelectorAll('#sysTabs .gr-tab').forEach(function (t) {
+  t.addEventListener('click', function () {
+    var k = t.getAttribute('data-t');
+    document.querySelectorAll('#sysTabs .gr-tab').forEach(function (x) { x.classList.toggle('active', x === t); });
+    document.querySelectorAll('#artRows tr').forEach(function (tr) {
+      tr.style.display = (k === 'all' || tr.getAttribute('data-k') === k) ? '' : 'none';
+    });
+  });
+});
+</script>
+</body>
+</html>

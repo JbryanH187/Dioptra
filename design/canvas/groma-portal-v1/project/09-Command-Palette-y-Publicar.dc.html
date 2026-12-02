@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="es" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <title>6 · Command Palette (Ctrl+K) y Wizard Publicar 3 Pasos · GROMA v1</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Marcellus&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="./groma-theme.css">
+  <script src="./support.js"></script>
+  <style>
+    .board { width: 1440px; height: 900px; padding: 34px 40px; display: flex; flex-direction: column; gap: 20px; }
+    .hdr { display: flex; justify-content: space-between; align-items: flex-end; padding-bottom: 14px; border-bottom: 1px solid var(--line-mid); position: relative; }
+    .hdr::before { content: ""; position: absolute; top: -18px; left: 0; right: 0; height: 2.5px; background: linear-gradient(90deg, var(--crimson) 0%, var(--gilt) 52%, var(--crystal) 100%); }
+    .split { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; flex: 1; min-height: 0; }
+    .scrim-stage { background: var(--scrim); padding: 26px; display: grid; place-items: center; border: 1px solid var(--line-strong); }
+    .dlg { width: 100%; background: var(--sky-surface); border: 1px solid var(--line-strong); box-shadow: var(--elev-lg); display: flex; flex-direction: column; }
+    .dlg-head { padding: 14px 18px; background: var(--sky-raised); border-bottom: 1px solid var(--line-mid); display: flex; justify-content: space-between; align-items: center; }
+    .dlg-title { margin: 0; font: 400 19px/1.2 var(--font-display); }
+    .cmd-in { width: 100%; height: 42px; padding: 0 14px; border: 0; border-bottom: 1px solid var(--line-mid); background: var(--sky-sunken); font: 400 14px/1 var(--font-sans); color: var(--text-primary); }
+    .cmd-in:focus { outline: none; box-shadow: inset 0 -2px 0 var(--crimson); }
+    .cmd-row { padding: 10px 16px; border-bottom: 1px solid var(--line-hair); display: flex; justify-content: space-between; align-items: center; cursor: pointer; font-size: 13px; }
+    .cmd-row:hover { background: var(--row-hover); }
+    .steps { display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: 1px solid var(--line-mid); }
+    .stp { padding: 10px 12px; font: 500 11px/1.2 var(--font-mono); color: var(--text-soft); background: var(--sky-sunken); border-right: 1px solid var(--line-hair); }
+    .stp:last-child { border-right: 0; }
+    .stp.on { background: var(--crimson-soft); color: var(--crimson); font-weight: 600; border-bottom: 2px solid var(--crimson); }
+    .fld { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+    .fld label { font: 600 11px/1.2 var(--font-mono); text-transform: uppercase; color: var(--text-soft); }
+    .fld input, .fld select { height: 34px; padding: 0 10px; border: 1px solid var(--line-mid); background: var(--sky-sunken); font: 400 13px/1 var(--font-sans); color: var(--text-primary); }
+  </style>
+</head>
+<body>
+<x-dc class="gr-stage board">
+  <header class="hdr">
+    <div>
+      <div class="gr-mono" style="font-size:11px; color:var(--gilt-text); letter-spacing:0.1em; margin-bottom:6px;">DIÁLOGOS NATIVOS &lt;DIALOG&gt; SOBRE --SCRIM · ZERO MODALES DE LECTURA</div>
+      <h1 style="margin:0; font:400 28px/1.15 var(--font-display);">Búsqueda Global (Ctrl+K / /) &amp; Wizard Publicar Reporte Dioptra</h1>
+    </div>
+    <a class="gr-btn" href="04-Catalogo-Sistemas.dc.html">← Volver al Catálogo</a>
+  </header>
+
+  <div class="split">
+    <!-- DIALOGO 1: COMMAND PALETTE -->
+    <div class="scrim-stage">
+      <div class="dlg gr-reticle">
+        <div class="dlg-head">
+          <h2 class="dlg-title">Búsqueda Global GROMA</h2>
+          <span class="gr-kbd">Esc para cerrar</span>
+        </div>
+        <input class="cmd-in" id="cmdQ" type="search" placeholder="Filtrar sistemas, endpoints, ADRs, tags o responsables..." value="">
+        <div id="cmdList">
+          <a class="cmd-row" href="06-Vista-Sistema.dc.html" data-q="checkout 2.0 ck comercio">
+            <div><strong>Checkout 2.0</strong> <span class="gr-mono" style="color:var(--text-soft);">· Comercio · v2.3</span></div>
+            <span class="gr-badge b-ok">Sistema</span>
+          </a>
+          <a class="cmd-row" href="07-Visor-Artefacto.dc.html" data-q="post checkout v2 pagos api openapi">
+            <div><strong class="gr-mono">POST /checkout/v2/pagos</strong> <span style="color:var(--text-soft);">· CK</span></div>
+            <span class="gr-badge b-info">OpenAPI</span>
+          </a>
+          <a class="cmd-row" href="07-Visor-Artefacto.dc.html" data-q="flujo e2e cobro liquidacion laminas checkout">
+            <div><strong>Flujo E2E: Cobro y Liquidación (6 láminas)</strong></div>
+            <span class="gr-badge b-ok">Flujo</span>
+          </a>
+          <a class="cmd-row" href="07-Visor-Artefacto.dc.html" data-q="adr 021 idempotencia pagos">
+            <div><strong>ADR-021: Idempotencia en Pagos</strong></div>
+            <span class="gr-badge b-wip">ADR</span>
+          </a>
+          <a class="cmd-row" href="05-Mapa-Dependencias.dc.html" data-q="mapa dependencias cuentas saldos cs">
+            <div><strong>Cuentas y Saldos (CS)</strong> <span style="color:var(--text-soft);">· Finanzas</span></div>
+            <span class="gr-badge b-old">Mapa 90°</span>
+          </a>
+        </div>
+        <div style="padding:10px 16px; background:var(--sky-sunken); font:500 11px/1.2 var(--font-mono); color:var(--text-soft); display:flex; justify-content:space-between;">
+          <span>↑↓ navegar · Enter abrir</span><span>Atajo global: Ctrl+K o /</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- DIALOGO 2: WIZARD PUBLICAR (DIOPTRA -> GROMA) -->
+    <div class="scrim-stage">
+      <div class="dlg gr-reticle">
+        <div class="dlg-head">
+          <h2 class="dlg-title">Publicar Artefacto desde Dioptra</h2>
+          <span class="gr-badge b-info">Solo rol Publicador</span>
+        </div>
+        <div class="steps" id="wizSteps">
+          <div class="stp on" data-s="1">1 · Sistema y Tipo</div>
+          <div class="stp" data-s="2">2 · Origen Drive / Versión</div>
+          <div class="stp" data-s="3">3 · Vigencia y Publicar</div>
+        </div>
+
+        <div style="padding:18px 20px;">
+          <div id="ws1">
+            <div class="fld"><label>Sistema Destino</label><select><option>Checkout 2.0 (CK · Comercio)</option><option>Cuentas y Saldos (CS · Finanzas)</option><option>Inventario Omnicanal (IN · Logística)</option></select></div>
+            <div class="fld"><label>Tipo de Artefacto Exportado de Dioptra</label><select><option>Flujo Interactivo HTML (paquete Dioptra Share)</option><option>Diagrama C4 / SVG</option><option>Contrato OpenAPI (JSON/YAML)</option><option>ADR Editorial (Markdown)</option><option>Video Walkthrough (/preview Drive)</option></select></div>
+            <div class="fld"><label>Título Público para los Equipos</label><input type="text" value="Flujo E2E: Cobro y Liquidación en Checkout 2.0 (6 láminas)"></div>
+          </div>
+
+          <div id="ws2" style="display:none;">
+            <div class="fld"><label>Google Drive File ID (Carpeta /Comercio/Checkout-2.0/flujos)</label><input type="text" class="gr-mono" value="1aBcDeFgHiJkLmNoPqRsTuVwXyZ_C2_v24"></div>
+            <div class="fld"><label>Versión Semántica</label><input type="text" class="gr-mono" value="v2.4"></div>
+            <div class="fld"><label>Etiquetas (separadas por coma)</label><input type="text" value="checkout-2, cobros, idempotencia, dioptra-share"></div>
+          </div>
+
+          <div id="ws3" style="display:none;">
+            <div class="gr-callout" style="margin-bottom:12px;">
+              <strong>Versionado automático:</strong> Al publicar <code>v2.4</code>, el artefacto previo <code>v2.3</code> pasará automáticamente a estado <strong>Obsoleto</strong> conservándose en el Historial del Inspector.
+            </div>
+            <div style="font:500 12px/1.6 var(--font-mono); padding:10px 12px; background:var(--sky-sunken); border:1px solid var(--line-hair);">
+              Publicador: Session.getActiveUser()<br>
+              Hoja destino: Artefactos (Sheets)<br>
+              Efecto UI: window.GromaIcono.calibrar() + Toast HUD
+            </div>
+          </div>
+        </div>
+
+        <div style="padding:12px 18px; background:var(--sky-raised); border-top:1px solid var(--line-mid); display:flex; justify-content:space-between;">
+          <button class="gr-btn" type="button" onclick="moveWiz(-1)">← Anterior</button>
+          <button class="gr-btn gr-btn-primary" id="wizNext" type="button" onclick="moveWiz(1)">Siguiente paso →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</x-dc>
+<script>
+document.getElementById('cmdQ').addEventListener('input', function () {
+  var q = this.value.trim().toLowerCase();
+  document.querySelectorAll('#cmdList .cmd-row').forEach(function (r) {
+    r.style.display = (!q || r.getAttribute('data-q').indexOf(q) >= 0) ? 'flex' : 'none';
+  });
+});
+var wiz = 1;
+function moveWiz(delta) {
+  wiz = Math.max(1, Math.min(3, wiz + delta));
+  for (var i = 1; i <= 3; i++) {
+    document.getElementById('ws' + i).style.display = (i === wiz) ? 'block' : 'none';
+    document.querySelector('#wizSteps .stp[data-s="' + i + '"]').classList.toggle('on', i === wiz);
+  }
+  document.getElementById('wizNext').textContent = (wiz === 3) ? 'Confirmar publicación ✓' : 'Siguiente paso →';
+}
+</script>
+</body>
+</html>

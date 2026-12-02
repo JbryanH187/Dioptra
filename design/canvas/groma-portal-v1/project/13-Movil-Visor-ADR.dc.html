@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="es" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <title>10 · Móvil Visor Editorial ADR · GROMA v1</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Marcellus&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="./groma-theme.css">
+  <script src="./support.js"></script>
+  <style>
+    .board { width: 390px; height: 844px; display: flex; flex-direction: column; }
+    .m-head { position: relative; height: 56px; padding: 0 14px; background: var(--sky-surface); border-bottom: 1px solid var(--line-mid); display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; }
+    .m-head::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 2.5px; background: linear-gradient(90deg, var(--crimson) 0%, var(--gilt) 52%, var(--crystal) 100%); }
+    .m-body { flex: 1; padding: 14px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
+    .m-foot { padding: 10px 14px; background: var(--sky-surface); border-top: 1px solid var(--line-mid); display: flex; gap: 8px; }
+  </style>
+</head>
+<body>
+<x-dc class="gr-stage board">
+  <header class="m-head">
+    <a class="gr-btn" style="height:34px; padding:0 10px;" href="11-Movil-Catalogo.dc.html">← CK</a>
+    <span class="gr-mono" style="font-size:11px; color:var(--text-soft);">ADR-021 · v2.3</span>
+    <span class="gr-badge b-ok">Vigente</span>
+  </header>
+
+  <div class="m-body">
+    <article class="gr-card gr-reticle gr-prose" style="padding:16px;">
+      <h3 style="font-size:20px;">ADR-021: Idempotencia en Cobros de Checkout 2.0</h3>
+      <p style="font-size:14px; margin:0 0 12px;">Ante cortes intermitentes de red en sucursales, cada petición de cobro porta un <code>Idempotency-Key</code> determinista por sucursal y folio.</p>
+      <div class="gr-callout" style="margin-bottom:12px;">
+        <strong>Regla:</strong> El Motor de Pagos conserva el recibo 24h y devuelve HTTP <code>200</code> sin duplicar cargo.
+      </div>
+      <div style="background:var(--sky-sunken); border:1px solid var(--line-mid); padding:10px; font:500 11px/1.5 var(--font-mono); overflow-x:auto;">
+POST /checkout/v2/pagos<br>
+Idempotency-Key: ck-104-004921<br>
+{ "importe": 1450.00 }
+      </div>
+    </article>
+
+    <section class="gr-card" style="padding:14px;">
+      <div class="gr-mono" style="font-size:10px; color:var(--gilt-text); margin-bottom:6px;">HISTORIAL RÁPIDO</div>
+      <div style="display:flex; justify-content:space-between; font-size:12px; padding:6px 0; border-bottom:1px solid var(--line-hair);">
+        <span><strong>v2.3</strong> · 2026-11-27</span><span class="gr-badge b-ok">Vigente</span>
+      </div>
+      <div style="display:flex; justify-content:space-between; font-size:12px; padding:6px 0;">
+        <span><strong>v2.1</strong> · 2026-09-12</span><span class="gr-badge b-old">Obsoleto</span>
+      </div>
+    </section>
+  </div>
+
+  <footer class="m-foot">
+    <a class="gr-btn" style="flex:1;" href="10-Modelo-Sheets-Drive-y-Print.dc.html">Exportar PDF</a>
+    <a class="gr-btn gr-btn-primary" style="flex:1;" href="07-Visor-Artefacto.dc.html">Ver Desktop</a>
+  </footer>
+</x-dc>
+</body>
+</html>

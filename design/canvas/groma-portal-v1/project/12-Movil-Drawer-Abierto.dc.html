@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="es" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <title>9 · Móvil Drawer Abierto (&lt;1024px) · GROMA v1</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Marcellus&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="./groma-theme.css">
+  <script src="./support.js"></script>
+  <script src="./groma-emblem.js"></script>
+  <style>
+    .board { width: 390px; height: 844px; position: relative; }
+    .scrim-bg { position: absolute; inset: 0; background: var(--scrim); z-index: 2; }
+    .drawer { position: absolute; top: 0; bottom: 0; left: 0; width: 310px; z-index: 3; background: var(--sky-surface); border-right: 1px solid var(--line-strong); box-shadow: var(--elev-lg); display: flex; flex-direction: column; }
+  </style>
+</head>
+<body>
+<x-dc class="gr-stage board">
+  <a class="scrim-bg" href="11-Movil-Catalogo.dc.html" aria-label="Cerrar menú lateral"></a>
+
+  <aside class="drawer" aria-label="Drawer móvil 310px">
+    <div class="gr-brand-head" style="justify-content:space-between;">
+      <div style="display:flex; align-items:center; gap:10px;">
+        <div class="gr-emblem-stage" data-groma-emblem="full"></div>
+        <div><div class="gr-brand-title" style="font-size:18px;">GROMA</div><div class="gr-brand-sub">PORTAL · 310px</div></div>
+      </div>
+      <a class="gr-btn gr-btn-icon" href="11-Movil-Catalogo.dc.html" aria-label="Cerrar">✕</a>
+    </div>
+
+    <nav class="gr-nav">
+      <div>
+        <div class="gr-nav-label"><span>Vista Global</span><span>2</span></div>
+        <a class="gr-nav-item active" href="11-Movil-Catalogo.dc.html"><span>Catálogo de Sistemas</span><span class="gr-code-pill">06</span></a>
+        <a class="gr-nav-item" href="05-Mapa-Dependencias.dc.html"><span>Mapa de Dependencias 90°</span><span class="gr-code-pill">90°</span></a>
+      </div>
+      <div>
+        <div class="gr-nav-label"><span>Dominio · Comercio</span><span>2</span></div>
+        <a class="gr-nav-item" href="13-Movil-Visor-ADR.dc.html"><span>Checkout 2.0</span><span class="gr-code-pill">CK</span></a>
+        <a class="gr-nav-item" href="13-Movil-Visor-ADR.dc.html"><span>Punto de Venta Móvil</span><span class="gr-code-pill">PV</span></a>
+      </div>
+      <div>
+        <div class="gr-nav-label"><span>Dominio · Finanzas</span><span>2</span></div>
+        <a class="gr-nav-item" href="13-Movil-Visor-ADR.dc.html"><span>Cuentas y Saldos</span><span class="gr-code-pill">CS</span></a>
+        <a class="gr-nav-item" href="13-Movil-Visor-ADR.dc.html"><span>Motor de Pagos</span><span class="gr-code-pill">PG</span></a>
+      </div>
+    </nav>
+
+    <div class="gr-sidebar-foot">
+      <span>Tema: Porcelana</span>
+      <a class="gr-btn" style="height:28px; font-size:11px;" href="08-Modo-Oscuro-Violeta.dc.html">Violeta Carbón</a>
+    </div>
+  </aside>
+</x-dc>
+</body>
+</html>

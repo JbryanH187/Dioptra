@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="es" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <title>0.1 · Tipografía y Firewall de Identidad · GROMA v1</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Marcellus&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="./groma-theme.css">
+  <script src="./support.js"></script>
+  <style>
+    .board { width: 1280px; height: 900px; padding: 36px 44px; display: flex; flex-direction: column; gap: 22px; }
+    .hdr { display: flex; align-items: flex-end; justify-content: space-between; padding-bottom: 14px; border-bottom: 1px solid var(--line-mid); position: relative; }
+    .hdr::before { content: ""; position: absolute; top: -18px; left: 0; right: 0; height: 2.5px; background: linear-gradient(90deg, var(--crimson) 0%, var(--gilt) 52%, var(--crystal) 100%); }
+    .kicker { font: 600 11px/1 var(--font-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--gilt-text); margin-bottom: 6px; }
+    .h1 { margin: 0; font: 400 30px/1.15 var(--font-display); color: var(--text-primary); }
+    .cols { display: grid; grid-template-columns: 1.18fr 0.82fr; gap: 22px; flex: 1; min-height: 0; }
+    .stack { display: flex; flex-direction: column; gap: 16px; }
+    .spec-card { padding: 18px 20px; }
+    .scale-row { display: grid; grid-template-columns: 124px 1fr 140px; align-items: baseline; gap: 14px; padding: 9px 0; border-bottom: 1px solid var(--line-hair); }
+    .scale-row:last-child { border-bottom: 0; }
+    .meta-tag { font: 500 11px/1.3 var(--font-mono); color: var(--text-soft); }
+    .firewall-row { display: grid; grid-template-columns: 120px 1fr 1fr; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line-hair); font-size: 12px; }
+    .firewall-row:last-child { border-bottom: 0; }
+    .fw-head { font: 600 10px/1.2 var(--font-mono); text-transform: uppercase; color: var(--text-soft); letter-spacing: 0.06em; }
+    .no-chip { color: var(--crimson); font: 600 11px/1.2 var(--font-mono); }
+    .yes-chip { color: var(--crystal); font: 600 11px/1.2 var(--font-mono); }
+  </style>
+</head>
+<body>
+<x-dc class="gr-stage board">
+  <header class="hdr">
+    <div>
+      <div class="kicker">BANDA 0 · FUNDAMENTOS · GROMA v1 «PORCELANA &amp; CRISTAL»</div>
+      <h1 class="h1">Sistema Tipográfico, Geometría 90° y Firewall de Identidad</h1>
+    </div>
+    <div style="display:flex; gap:8px;">
+      <span class="gr-badge b-ok">3 FAMILIAS · GOOGLE FONTS CDN</span>
+      <span class="gr-badge b-info">0px BLUR · 90° ORTOGONAL</span>
+    </div>
+  </header>
+
+  <div class="cols">
+    <div class="stack">
+      <section class="gr-card gr-reticle spec-card">
+        <div class="kicker" style="margin-bottom:10px;">ESCALA TIPOGRÁFICA OPERATIVA</div>
+        <div class="scale-row">
+          <span class="meta-tag">Display Marca</span>
+          <span style="font:400 28px/1.1 var(--font-display); letter-spacing:0.16em;">GROMA</span>
+          <span class="meta-tag">Marcellus · 400 · +0.16em</span>
+        </div>
+        <div class="scale-row">
+          <span class="meta-tag">H1 Vista / KPI</span>
+          <span style="font:400 30px/1.1 var(--font-display);">Catálogo de Sistemas · 94%</span>
+          <span class="meta-tag">Marcellus · 24–32px</span>
+        </div>
+        <div class="scale-row">
+          <span class="meta-tag">H2 Sección</span>
+          <span style="font:400 19px/1.25 var(--font-display); border-bottom:1px solid var(--gilt-line); padding-bottom:4px;">Arquitectura y Dependencias Críticas</span>
+          <span class="meta-tag">Marcellus · 19px · gilt-line</span>
+        </div>
+        <div class="scale-row">
+          <span class="meta-tag">Prosa ADR (72ch)</span>
+          <span style="font:400 15px/1.65 var(--font-sans); color:var(--text-secondary);">La separación de flujos síncronos en Checkout 2.0 reduce latencia p95 y desacopla la autorización bancaria del cierre de ticket.</span>
+          <span class="meta-tag">Plus Jakarta · 15px/1.7</span>
+        </div>
+        <div class="scale-row">
+          <span class="meta-tag">UI / Tabla / Botón</span>
+          <span style="font:500 14px/1.4 var(--font-sans);">Checkout 2.0 · Coordinación de Arquitectura · Vigente</span>
+          <span class="meta-tag">Plus Jakarta · 13–14px</span>
+        </div>
+        <div class="scale-row">
+          <span class="meta-tag">Técnico / Ruta</span>
+          <span style="font:500 13px/1.4 var(--font-mono); color:var(--crimson);">POST /checkout/v2/pagos &nbsp;<span style="color:var(--crystal);">v2.3 · CK · 2026-11-27</span></span>
+          <span class="meta-tag">IBM Plex Mono · tabular</span>
+        </div>
+      </section>
+
+      <section class="gr-card spec-card">
+        <div class="kicker" style="margin-bottom:10px;">RECETAS MATERIALES CANÓNICAS (SIN GLASSMORPHISM)</div>
+        <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:14px;">
+          <div class="gr-card gr-reticle" style="padding:12px;">
+            <div class="meta-tag" style="color:var(--gilt-text);">.gr-card.gr-reticle</div>
+            <div style="font:400 22px/1.2 var(--font-display); margin:4px 0;">9×9px Mira</div>
+            <div style="font-size:12px; color:var(--text-soft);">Esquinas L en oro antiguo 2px sobre borde 1px --line-mid.</div>
+          </div>
+          <div style="background:var(--sky-surface); border:1px solid var(--line-mid); padding:12px; position:relative;">
+            <div style="position:absolute; top:0; left:0; right:0; height:2.5px; background:linear-gradient(90deg, var(--crimson), var(--gilt) 52%, var(--crystal));"></div>
+            <div class="meta-tag" style="color:var(--crimson); margin-top:4px;">.gr-masthead::before</div>
+            <div style="font:600 14px/1.3 var(--font-sans); margin:4px 0;">Filete Tricolor 2.5px</div>
+            <div style="font-size:12px; color:var(--text-soft);">Firma superior de los 3 pigmentos de Ghirahim.</div>
+          </div>
+          <div style="background:var(--sky-sunken); border:1px solid var(--line-mid); padding:12px;">
+            <div class="meta-tag" style="color:var(--crystal);">.gr-btn / .gr-btn-primary</div>
+            <div style="display:flex; gap:6px; margin-top:8px;">
+              <span class="gr-btn gr-btn-primary" style="height:28px; padding:0 10px; font-size:11px;">Publicar</span>
+              <span class="gr-btn" style="height:28px; padding:0 10px; font-size:11px;">Presentar</span>
+            </div>
+            <div style="font-size:11px; color:var(--text-soft); margin-top:6px;">Altura 34px · 90° estricto · 140ms</div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="stack">
+      <section class="gr-card gr-reticle spec-card" style="flex:1;">
+        <div class="kicker" style="color:var(--crimson); margin-bottom:8px;">FIREWALL DE IDENTIDAD · NO CLONAR DIOPTRA</div>
+        <p style="margin:0 0 12px; font-size:13px; color:var(--text-secondary);">GROMA es la plataforma hermana para equipos. Comparte rigor técnico con Dioptra, pero <strong>jamás mezcla tokens, fuentes ni chaflanes</strong>.</p>
+        <div class="firewall-row fw-head">
+          <span>Dimensión</span><span>Dioptra v3 «Reliquia»</span><span>GROMA v1 «Porcelana»</span>
+        </div>
+        <div class="firewall-row">
+          <span class="meta-tag">Geometría</span>
+          <span><span class="no-chip">✕</span> Chaflán 45° + tinta 2px</span>
+          <span><span class="yes-chip">✓</span> Ortogonal 90° + mira 9px</span>
+        </div>
+        <div class="firewall-row">
+          <span class="meta-tag">Arranque</span>
+          <span><span class="no-chip">✕</span> Oscuro abisal #0B1017</span>
+          <span><span class="yes-chip">✓</span> Claro porcelana #F7F5FA</span>
+        </div>
+        <div class="firewall-row">
+          <span class="meta-tag">Acentos</span>
+          <span><span class="no-chip">✕</span> Cobre #D96B27 + Bronce</span>
+          <span><span class="yes-chip">✓</span> Carmesí + Cristal 90°</span>
+        </div>
+        <div class="firewall-row">
+          <span class="meta-tag">Fuentes</span>
+          <span><span class="no-chip">✕</span> Cinzel · Poppins · JB Mono</span>
+          <span><span class="yes-chip">✓</span> Marcellus · Jakarta · IBM</span>
+        </div>
+        <div class="firewall-row">
+          <span class="meta-tag">Textura</span>
+          <span><span class="no-chip">✕</span> Grano feTurbulence</span>
+          <span><span class="yes-chip">✓</span> Retícula 32×32px</span>
+        </div>
+        <div class="firewall-row">
+          <span class="meta-tag">Sombras</span>
+          <span><span class="no-chip">✕</span> Offset duro 0 blur</span>
+          <span><span class="yes-chip">✓</span> Elevación aérea suave</span>
+        </div>
+        <div class="firewall-row">
+          <span class="meta-tag">Rail</span>
+          <span><span class="no-chip">✕</span> 72px Romanos I–X</span>
+          <span><span class="yes-chip">✓</span> 70px Códigos CK / CS / IN</span>
+        </div>
+      </section>
+
+      <div class="gr-callout">
+        <strong style="font-family:var(--font-mono); font-size:11px; color:var(--crimson);">REGLA DE CARGA COGNITIVA</strong><br>
+        Toda pregunta de arquitectura e incidente debe resolverse en <strong>≤ 2 clics</strong>: Catálogo → Sistema o Mapa 90° → Artefacto Full-Width (cero modales para lectura).
+      </div>
+    </div>
+  </div>
+</x-dc>
+</body>
+</html>

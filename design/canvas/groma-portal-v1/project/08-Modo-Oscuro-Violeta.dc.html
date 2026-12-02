@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <title>5 · Modo Oscuro «Violeta Carbón», Rail 70px y Presentación (F) · GROMA v1</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Marcellus&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="./groma-theme.css">
+  <script src="./support.js"></script>
+  <script src="./groma-emblem.js"></script>
+  <style>
+    .board { width: 1440px; height: 900px; }
+    .rail-col { background: var(--sky-surface); display: flex; flex-direction: column; align-items: center; padding: 14px 0; gap: 10px; height: 100%; }
+    .rail-mark { width: 44px; height: 44px; border: 1px solid var(--gilt); border-top: 2px solid var(--crimson); background: var(--sky-sunken); display: grid; place-items: center; }
+    .rail-btn { width: 44px; height: 40px; display: grid; place-items: center; border: 1px solid var(--line-mid); background: var(--sky-raised); color: var(--text-secondary); font: 600 12px/1 var(--font-mono); cursor: pointer; }
+    .rail-btn:hover { border-color: var(--crystal); color: var(--crystal); }
+    .rail-btn.on { background: var(--crimson); border-color: var(--crimson); color: var(--on-crimson); }
+    .pres-shell { grid-template-columns: 0 0 minmax(0, 1fr) !important; }
+    .pres-banner { padding: 10px 16px; background: var(--crystal-soft); border: 1px solid var(--crystal); color: var(--crystal-bright); display: flex; justify-content: space-between; align-items: center; font: 500 12px/1.2 var(--font-mono); }
+    .flow-dark { padding: 34px 26px; background: var(--sky-sunken); border: 1px solid var(--line-mid); display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .fd-node { width: 210px; padding: 16px; background: var(--sky-surface); border: 1px solid var(--line-mid); border-top: 3px solid var(--crimson); }
+    .fd-node.live { border-color: var(--crystal); box-shadow: 0 0 0 4px var(--crystal-soft); }
+    .fd-wire { flex: 1; height: 2px; background: var(--crystal); position: relative; overflow: hidden; }
+    .fd-cap { position: absolute; top: -3px; left: 0; width: 16px; height: 8px; background: var(--crimson); }
+  </style>
+</head>
+<body>
+<x-dc class="gr-stage board">
+  <div class="gr-shell collapsed" id="darkShell">
+    <!-- RAIL COLAPSADO 70px (Códigos técnicos de 2 letras) -->
+    <aside class="rail-col" aria-label="Rail colapsado 70px">
+      <a class="rail-mark" href="04-Catalogo-Sistemas.dc.html" title="Expandir sidebar (Porcelana)"><div data-groma-emblem="mark"></div></a>
+      <div style="width:28px; height:1px; background:var(--line-hair); margin:2px 0;"></div>
+      <a class="rail-btn" href="04-Catalogo-Sistemas.dc.html" title="Catálogo de Sistemas">CAT</a>
+      <a class="rail-btn" href="05-Mapa-Dependencias.dc.html" title="Mapa Ortogonal 90°">90°</a>
+      <div style="width:28px; height:1px; background:var(--line-hair); margin:2px 0;"></div>
+      <a class="rail-btn on" href="06-Vista-Sistema.dc.html" title="Checkout 2.0 (v2.3)">CK</a>
+      <a class="rail-btn" href="06-Vista-Sistema.dc.html" title="Cuentas y Saldos (v4.1)">CS</a>
+      <a class="rail-btn" href="06-Vista-Sistema.dc.html" title="Motor de Pagos (v2.0)">PG</a>
+      <a class="rail-btn" href="06-Vista-Sistema.dc.html" title="Inventario Omnicanal (v1.8)">IN</a>
+      <a class="rail-btn" href="06-Vista-Sistema.dc.html" title="Punto de Venta Móvil (v0.9)">PV</a>
+    </aside>
+
+    <div class="gr-splitter"></div>
+
+    <main class="gr-main">
+      <header class="gr-masthead" id="darkMast">
+        <div class="gr-crumb">
+          <span>GROMA · VIOLETA CARBÓN (#110D19)</span><span>/</span><strong>Rail 70px + Modo Presentación (F)</strong>
+        </div>
+        <div class="gr-actions">
+          <button class="gr-btn gr-btn-crystal" id="btnPres" type="button" onclick="togglePres()">Alternar Modo Presentación (F)</button>
+          <a class="gr-btn" href="04-Catalogo-Sistemas.dc.html">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>
+            <span>Volver a Porcelana</span>
+          </a>
+        </div>
+      </header>
+
+      <div class="gr-content">
+        <div id="presHud" class="pres-banner" style="display:none;">
+          <span>MODO PRESENTACIÓN ACTIVO · grid-template-columns: 0 0 minmax(0, 1fr) · Usa ← / → para navegar artefactos hermanos</span>
+          <button class="gr-btn" style="height:26px; font-size:11px;" type="button" onclick="togglePres()">Salir (Esc)</button>
+        </div>
+
+        <section class="gr-kpi-grid">
+          <div class="gr-card gr-reticle gr-kpi">
+            <span class="gr-kpi-label">Lienzo Violeta Carbón</span>
+            <span class="gr-kpi-val">#110D19</span>
+            <span class="gr-kpi-foot">48 overrides oscuros</span>
+          </div>
+          <div class="gr-card gr-reticle gr-kpi">
+            <span class="gr-kpi-label">Eje Carmesí Oscuro</span>
+            <span class="gr-kpi-val">#D93846</span>
+            <span class="gr-kpi-foot crim">CTA · Dependencias salientes</span>
+          </div>
+          <div class="gr-card gr-reticle gr-kpi">
+            <span class="gr-kpi-label">Eje Cristal Oscuro</span>
+            <span class="gr-kpi-val">#5CE1F5</span>
+            <span class="gr-kpi-foot">Flujos vivos · Contraste 12:1+</span>
+          </div>
+          <div class="gr-card gr-reticle gr-kpi">
+            <span class="gr-kpi-label">Oro Texto Oscuro</span>
+            <span class="gr-kpi-val">#F0CE7C</span>
+            <span class="gr-kpi-foot warn">Miras 90° en #D4A446</span>
+          </div>
+        </section>
+
+        <section class="gr-card gr-reticle" style="padding:20px 22px; display:flex; flex-direction:column; gap:16px;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <div>
+              <div class="gr-mono" style="font-size:10px; color:var(--gilt-text); letter-spacing:0.1em;">PROYECCIÓN EN JUNTAS · SALA DE ARQUITECTURA</div>
+              <h2 style="margin:4px 0 0; font:400 24px/1.2 var(--font-display);">Flujo Animado Checkout 2.0 en Violeta Carbón</h2>
+            </div>
+            <div style="display:flex; gap:8px;">
+              <span class="gr-badge b-ok">VIGENTE v2.3</span>
+              <span class="gr-badge b-info">PULSO 1.1s GPU</span>
+            </div>
+          </div>
+
+          <div class="flow-dark">
+            <div class="fd-node">
+              <div class="gr-mono" style="font-size:10px; color:var(--crimson);">01 · TIENDA</div>
+              <div style="font:600 15px/1.3 var(--font-sans); margin:6px 0;">Terminal Checkout 2.0</div>
+              <div class="gr-mono" style="font-size:11px; color:var(--text-soft);">Biometría + Captura</div>
+            </div>
+            <div class="fd-wire"><div class="fd-cap gr-pulse-dot"></div></div>
+            <div class="fd-node live">
+              <div class="gr-mono" style="font-size:10px; color:var(--crystal);">02 · ACTIVO</div>
+              <div style="font:600 15px/1.3 var(--font-sans); margin:6px 0;">API Cobros v2</div>
+              <div class="gr-mono" style="font-size:11px; color:var(--crystal-bright);">POST /checkout/v2/pagos</div>
+            </div>
+            <div class="fd-wire"><div class="fd-cap gr-pulse-dot"></div></div>
+            <div class="fd-node">
+              <div class="gr-mono" style="font-size:10px; color:var(--crimson);">03 · CORE</div>
+              <div style="font:600 15px/1.3 var(--font-sans); margin:6px 0;">Motor de Pagos</div>
+              <div class="gr-mono" style="font-size:11px; color:var(--text-soft);">Tx Idempotente 64ms</div>
+            </div>
+            <div class="fd-wire"><div class="fd-cap gr-pulse-dot"></div></div>
+            <div class="fd-node">
+              <div class="gr-mono" style="font-size:10px; color:var(--crimson);">04 · SALIDA</div>
+              <div style="font:600 15px/1.3 var(--font-sans); margin:6px 0;">Ticket &amp; Recibo</div>
+              <div class="gr-mono" style="font-size:11px; color:var(--text-soft);">Comprobante + Folio</div>
+            </div>
+          </div>
+        </section>
+
+        <section class="gr-table-wrap">
+          <div class="gr-table-head">
+            <h2 class="gr-section-h2"><span class="gr-diamond"></span>Verificación de Legibilidad en Tabla Oscura (Violeta Carbón)</h2>
+            <span class="gr-mono" style="font-size:11px; color:var(--text-soft);">Rail colapsado 70px con códigos CK / CS / PG / IN / PV</span>
+          </div>
+          <table class="gr-table">
+            <thead><tr><th>Código</th><th>Sistema</th><th>Estado</th><th>Versión</th><th>Salud</th><th>Último Reporte Dioptra</th></tr></thead>
+            <tbody>
+              <tr><td class="gr-mono"><strong>CK</strong></td><td>Checkout 2.0</td><td><span class="gr-badge b-ok">Vigente</span></td><td class="gr-mono">v2.3</td><td class="gr-mono" style="color:var(--crystal);">100%</td><td class="gr-mono">r_demo01a2b3c4</td></tr>
+              <tr><td class="gr-mono"><strong>IN</strong></td><td>Inventario Omnicanal</td><td><span class="gr-badge b-wip">Revisar &gt;90d</span></td><td class="gr-mono">v1.8</td><td class="gr-mono" style="color:var(--gilt-text);">75%</td><td class="gr-mono">ADR-014</td></tr>
+              <tr><td class="gr-mono"><strong>CD</strong></td><td>Despacho CEDIS</td><td><span class="gr-badge b-old">Próximamente</span></td><td class="gr-mono">—</td><td class="gr-mono" style="color:var(--text-disabled);">0%</td><td class="gr-mono">—</td></tr>
+            </tbody>
+          </table>
+        </section>
+      </div>
+    </main>
+  </div>
+</x-dc>
+<script>
+var isPres = false;
+function togglePres() {
+  isPres = !isPres;
+  document.getElementById('darkShell').classList.toggle('pres-shell', isPres);
+  document.getElementById('darkMast').style.display = isPres ? 'none' : 'flex';
+  document.getElementById('presHud').style.display = isPres ? 'flex' : 'none';
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="es" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <title>4 · Visor Full-Width + Inspector Colapsable 304px · GROMA v1</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Marcellus&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="./groma-theme.css">
+  <script src="./support.js"></script>
+  <script src="./groma-emblem.js"></script>
+  <style>
+    .board { width: 1440px; height: 900px; }
+    .viewer-grid { display: grid; grid-template-columns: minmax(0, 1fr) var(--inspector-width); flex: 1; min-height: 0; }
+    .viewer-pane { padding: 20px 26px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; }
+    .gr-inspector { background: var(--sky-surface); border-left: 1px solid var(--line-mid); padding: 18px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; }
+    .mode-seg { display: inline-flex; border: 1px solid var(--line-mid); background: var(--sky-surface); }
+    .mode-seg button { border: 0; background: transparent; padding: 6px 12px; font: 500 12px/1 var(--font-sans); color: var(--text-soft); cursor: pointer; }
+    .mode-seg button.on { background: var(--crimson); color: var(--on-crimson); }
+    .flow-stage { padding: 26px 20px; background: var(--sky-canvas); border: 1px solid var(--line-mid); background-image: linear-gradient(to right, var(--grid-dot) 1px, transparent 1px), linear-gradient(to bottom, var(--grid-dot) 1px, transparent 1px); background-size: 32px 32px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .f-node { width: 174px; padding: 12px; background: var(--sky-surface); border: 1px solid var(--line-mid); border-top: 3px solid var(--crimson); transition: box-shadow 140ms, border-color 140ms; }
+    .f-node.active { border-color: var(--crystal); box-shadow: 0 0 0 4px var(--crystal-soft); }
+    .f-wire { flex: 1; height: 2px; background: var(--crystal); position: relative; overflow: hidden; }
+    .f-cap { position: absolute; top: -3px; left: 0; width: 14px; height: 8px; background: var(--crimson); }
+    .code-box { background: var(--sky-sunken); border: 1px solid var(--line-mid); padding: 14px; font: 400 12px/1.6 var(--font-mono); color: var(--text-primary); overflow-x: auto; }
+    .obsolete-bar { padding: 9px 14px; background: var(--wip-bg); border: 1px solid var(--wip-bd); color: var(--wip-fg); font: 500 12px/1.3 var(--font-sans); display: flex; justify-content: space-between; align-items: center; }
+    .ver-row { padding: 8px 10px; border: 1px solid var(--line-hair); background: var(--sky-sunken); display: flex; justify-content: space-between; align-items: center; font-size: 12px; cursor: pointer; }
+    .ver-row.on { border-color: var(--crimson); background: var(--crimson-soft); }
+  </style>
+</head>
+<body>
+<x-dc class="gr-stage board">
+  <div class="gr-shell">
+    <aside class="gr-sidebar">
+      <div class="gr-brand-head">
+        <div class="gr-emblem-stage" data-groma-emblem="full"></div>
+        <div><div class="gr-brand-title">GROMA</div><div class="gr-brand-sub">ARQUITECTURA · v1</div></div>
+      </div>
+      <nav class="gr-nav">
+        <div>
+          <div class="gr-nav-label"><span>Vista Global</span><span>2</span></div>
+          <a class="gr-nav-item" href="04-Catalogo-Sistemas.dc.html"><span>Catálogo de Sistemas</span><span class="gr-code-pill">06</span></a>
+          <a class="gr-nav-item" href="05-Mapa-Dependencias.dc.html"><span>Mapa de Dependencias 90°</span><span class="gr-code-pill">90°</span></a>
+        </div>
+        <div>
+          <div class="gr-nav-label"><span>Checkout 2.0 · Artefactos</span><span>3</span></div>
+          <a class="gr-nav-item active" href="07-Visor-Artefacto.dc.html"><span>Flujo E2E Cobro</span><span class="gr-code-pill">FLU</span></a>
+          <a class="gr-nav-item" href="07-Visor-Artefacto.dc.html"><span>POST /checkout/v2/pagos</span><span class="gr-code-pill">API</span></a>
+          <a class="gr-nav-item" href="07-Visor-Artefacto.dc.html"><span>ADR-021 Idempotencia</span><span class="gr-code-pill">ADR</span></a>
+        </div>
+      </nav>
+      <div class="gr-sidebar-foot"><span>Atajos</span><span class="gr-mono">F · ←/→ · Esc</span></div>
+    </aside>
+
+    <div class="gr-splitter"></div>
+
+    <main class="gr-main">
+      <header class="gr-masthead">
+        <div class="gr-crumb">
+          <a href="06-Vista-Sistema.dc.html">Checkout 2.0</a><span>/</span><strong>Visor de Artefacto</strong>
+        </div>
+        <div class="mode-seg" id="artSwitch">
+          <button class="on" data-v="flow" type="button">Flujo Animado</button>
+          <button data-v="api" type="button">Contrato API</button>
+          <button data-v="adr" type="button">ADR Editorial 72ch</button>
+        </div>
+        <div class="gr-actions">
+          <a class="gr-btn gr-btn-crystal" href="08-Modo-Oscuro-Violeta.dc.html">Presentar (F)</a>
+          <a class="gr-btn" href="10-Modelo-Sheets-Drive-y-Print.dc.html">Imprimir PDF</a>
+        </div>
+      </header>
+
+      <div class="viewer-grid">
+        <div class="viewer-pane">
+          <div id="obsBanner" class="obsolete-bar" style="display:none;">
+            <span><strong>Versión obsoleta (v2.1):</strong> Existe una versión vigente v2.3 más reciente.</span>
+            <button class="gr-btn" style="height:26px; font-size:11px;" type="button" onclick="setVer('v2.3')">Ir a vigente v2.3</button>
+          </div>
+
+          <!-- MODO 1: SIMULADOR DE FLUJO ANIMADO -->
+          <div id="view-flow" style="display:flex; flex-direction:column; gap:14px;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <h1 style="margin:0; font:400 24px/1.2 var(--font-display);">Flujo E2E: Cobro y Liquidación en Checkout 2.0</h1>
+              <div style="display:flex; gap:6px;">
+                <button class="gr-btn gr-btn-primary" style="height:30px;" type="button" onclick="stepFlow()">Siguiente paso →</button>
+              </div>
+            </div>
+            <div class="flow-stage">
+              <div class="f-node active" id="fn0">
+                <div class="gr-mono" style="font-size:10px; color:var(--crimson);">PASO 01 · CLIENTE</div>
+                <div style="font:600 14px/1.3 var(--font-sans); margin:4px 0;">Validación Biométrica</div>
+                <div class="gr-mono" style="font-size:11px; color:var(--text-soft);">Terminal POS · 120ms</div>
+              </div>
+              <div class="f-wire"><div class="f-cap gr-pulse-dot"></div></div>
+              <div class="f-node" id="fn1">
+                <div class="gr-mono" style="font-size:10px; color:var(--crimson);">PASO 02 · API CORE</div>
+                <div style="font:600 14px/1.3 var(--font-sans); margin:4px 0;">POST /checkout/v2/pagos</div>
+                <div class="gr-mono" style="font-size:11px; color:var(--text-soft);">Idempotency-Key · 85ms</div>
+              </div>
+              <div class="f-wire"><div class="f-cap gr-pulse-dot"></div></div>
+              <div class="f-node" id="fn2">
+                <div class="gr-mono" style="font-size:10px; color:var(--crimson);">PASO 03 · PAGOS</div>
+                <div style="font:600 14px/1.3 var(--font-sans); margin:4px 0;">Distribución Saldos</div>
+                <div class="gr-mono" style="font-size:11px; color:var(--text-soft);">Postgres Tx · 64ms</div>
+              </div>
+              <div class="f-wire"><div class="f-cap gr-pulse-dot"></div></div>
+              <div class="f-node" id="fn3">
+                <div class="gr-mono" style="font-size:10px; color:var(--crimson);">PASO 04 · CIERRE</div>
+                <div style="font:600 14px/1.3 var(--font-sans); margin:4px 0;">Emisión Ticket Folio</div>
+                <div class="gr-mono" style="font-size:11px; color:var(--text-soft);">Impresión + Evento</div>
+              </div>
+            </div>
+            <section class="gr-card gr-reticle" style="padding:16px 18px;">
+              <div class="gr-mono" style="font-size:10px; color:var(--gilt-text); letter-spacing:0.08em;">FICHA TÉCNICA DEL PASO ACTIVO</div>
+              <h3 id="fTitle" style="margin:6px 0; font:400 19px/1.2 var(--font-display);">01 · Validación Biométrica y Consulta de Cuentas</h3>
+              <p id="fDesc" style="margin:0; font-size:13px; color:var(--text-secondary);">La terminal consulta cuentas vencidas y genera un token efímero de sesión antes de habilitar la captura de importe.</p>
+            </section>
+          </div>
+
+          <!-- MODO 2: CONTRATO API -->
+          <div id="view-api" style="display:none; flex-direction:column; gap:14px;">
+            <div style="display:flex; align-items:center; gap:10px;">
+              <span class="gr-badge b-info" style="font-size:12px;">POST</span>
+              <span class="gr-mono" style="font-size:16px; font-weight:600;">/checkout/v2/pagos</span>
+              <span class="gr-badge b-ok">OpenAPI 3.1 · v2.3</span>
+            </div>
+            <div class="code-box">{
+  "idempotencyKey": "ck-104-20261127-004921",
+  "sucursal": 104,
+  "clienteId": "90481122",
+  "importe": 1450.00,
+  "moneda": "MXN"
+}</div>
+            <div class="gr-card gr-reticle" style="padding:14px 16px;">
+              <div class="gr-mono" style="font-size:10px; color:var(--crystal); font-weight:600;">CONSUMIDORES DECLARADOS</div>
+              <div style="display:flex; gap:8px; margin-top:8px;">
+                <span class="gr-badge b-ok">PDV Móvil (PV)</span>
+                <span class="gr-badge b-ok">Terminal POS Comercio (CK)</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- MODO 3: ADR EDITORIAL 72CH -->
+          <article id="view-adr" class="gr-card gr-reticle gr-prose" style="display:none; padding:24px 28px;">
+            <h3>ADR-021 · Idempotencia obligatoria en operaciones de cobro y liquidación</h3>
+            <p>Para evitar cargos duplicados ante reintentos de red en sucursales, toda petición de cobro deberá portar un encabezado <code>Idempotency-Key</code> determinista por caja y folio.</p>
+            <div class="gr-callout">
+              <strong>Decisión aprobada:</strong> El Motor de Pagos almacena la huella de la transacción por 24 horas y retorna el comprobante original con estado HTTP <code>200</code> ante reintentos idénticos.
+            </div>
+          </article>
+        </div>
+
+        <!-- INSPECTOR DERECHO 304px -->
+        <aside class="gr-inspector" aria-label="Inspector de versiones y metadatos">
+          <div>
+            <div class="gr-mono" style="font-size:10px; color:var(--gilt-text); letter-spacing:0.1em;">INSPECTOR DE ARTEFACTO</div>
+            <div style="display:flex; gap:6px; margin-top:8px;">
+              <span id="inspBadge" class="gr-badge b-ok">VIGENTE</span>
+              <span id="inspVer" class="gr-badge b-old">v2.3</span>
+            </div>
+          </div>
+
+          <div style="font-size:12px; display:flex; flex-direction:column; gap:6px; padding-bottom:12px; border-bottom:1px solid var(--line-hair);">
+            <div><span style="color:var(--text-soft);">Autor:</span> <strong>Equipo Checkout 2.0</strong></div>
+            <div><span style="color:var(--text-soft);">Origen:</span> <span class="gr-mono">Dioptra r_demo01</span></div>
+            <div><span style="color:var(--text-soft);">Actualizado:</span> <span class="gr-mono">2026-11-27</span></div>
+          </div>
+
+          <div>
+            <div class="gr-mono" style="font-size:10px; color:var(--text-soft); margin-bottom:6px;">ETIQUETAS CLICABLES</div>
+            <div style="display:flex; flex-wrap:wrap; gap:5px;">
+              <a class="gr-badge b-old" href="09-Command-Palette-y-Publicar.dc.html">#checkout-2</a>
+              <a class="gr-badge b-old" href="09-Command-Palette-y-Publicar.dc.html">#cobros</a>
+              <a class="gr-badge b-old" href="09-Command-Palette-y-Publicar.dc.html">#idempotencia</a>
+            </div>
+          </div>
+
+          <div>
+            <div class="gr-mono" style="font-size:10px; color:var(--text-soft); margin-bottom:6px;">HISTORIAL DE VERSIONES</div>
+            <div style="display:flex; flex-direction:column; gap:6px;">
+              <div class="ver-row on" id="vr23" onclick="setVer('v2.3')"><span><strong>v2.3</strong> · 2026-11-27</span><span class="gr-badge b-ok">Vigente</span></div>
+              <div class="ver-row" id="vr21" onclick="setVer('v2.1')"><span><strong>v2.1</strong> · 2026-09-12</span><span class="gr-badge b-old">Obsoleto</span></div>
+            </div>
+          </div>
+
+          <div style="margin-top:auto; display:flex; flex-direction:column; gap:8px;">
+            <a class="gr-btn" href="10-Modelo-Sheets-Drive-y-Print.dc.html">Exportar PDF (@media print)</a>
+          </div>
+        </aside>
+      </div>
+    </main>
+  </div>
+</x-dc>
+<script>
+var curStep = 0;
+var STEPS = [
+  ['01 · Validación Biométrica y Consulta de Cuentas', 'La terminal consulta cuentas vencidas y genera un token efímero de sesión antes de habilitar la captura de importe.'],
+  ['02 · POST /checkout/v2/pagos (Idempotency-Key)', 'API Core valida estructura, verifica que el folio no haya sido procesado y orquesta la autorización en <85ms.'],
+  ['03 · Distribución Transaccional en Cuentas', 'El Motor de Pagos aplica el pago atómicamente sobre capital e intereses y registra el asiento contable.'],
+  ['04 · Emisión de Ticket y Evento Asíncrono', 'Se devuelve el folio fiscal para impresión en tienda y se publica evento de actualización de saldo.']
+];
+function stepFlow() {
+  curStep = (curStep + 1) % 4;
+  for (var i = 0; i < 4; i++) document.getElementById('fn' + i).classList.toggle('active', i === curStep);
+  document.getElementById('fTitle').textContent = STEPS[curStep][0];
+  document.getElementById('fDesc').textContent = STEPS[curStep][1];
+}
+function setVer(v) {
+  var old = v === 'v2.1';
+  document.getElementById('obsBanner').style.display = old ? 'flex' : 'none';
+  document.getElementById('vr23').classList.toggle('on', !old);
+  document.getElementById('vr21').classList.toggle('on', old);
+  document.getElementById('inspVer').textContent = v;
+  var b = document.getElementById('inspBadge');
+  b.textContent = old ? 'OBSOLETO' : 'VIGENTE';
+  b.className = 'gr-badge ' + (old ? 'b-old' : 'b-ok');
+}
+document.querySelectorAll('#artSwitch button').forEach(function (b) {
+  b.addEventListener('click', function () {
+    var v = b.getAttribute('data-v');
+    document.querySelectorAll('#artSwitch button').forEach(function (x) { x.classList.toggle('on', x === b); });
+    ['flow', 'api', 'adr'].forEach(function (k) {
+      document.getElementById('view-' + k).style.display = (k === v) ? (k === 'adr' ? 'block' : 'flex') : 'none';
+    });
+  });
+});
+</script>
+</body>
+</html>

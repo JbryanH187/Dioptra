@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="es" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <title>7 · Modelo Google Sheets / Drive y Vista Editorial @media print · GROMA v1</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Marcellus&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="./groma-theme.css">
+  <script src="./support.js"></script>
+  <style>
+    .board { width: 1440px; height: 900px; padding: 34px 40px; display: flex; flex-direction: column; gap: 20px; }
+    .hdr { display: flex; justify-content: space-between; align-items: flex-end; padding-bottom: 14px; border-bottom: 1px solid var(--line-mid); position: relative; }
+    .hdr::before { content: ""; position: absolute; top: -18px; left: 0; right: 0; height: 2.5px; background: linear-gradient(90deg, var(--crimson) 0%, var(--gilt) 52%, var(--crystal) 100%); }
+    .main-split { display: grid; grid-template-columns: 1.25fr 0.75fr; gap: 22px; flex: 1; min-height: 0; }
+    .sheets-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .sheet-card { padding: 14px 16px; }
+    .col-list { margin: 8px 0 0; padding: 0; list-style: none; font: 500 11.5px/1.55 var(--font-mono); color: var(--text-secondary); }
+    .col-list li { padding: 2px 0; border-bottom: 1px dashed var(--line-hair); display: flex; justify-content: space-between; }
+    .col-list li:last-child { border-bottom: 0; }
+    .col-type { color: var(--crystal); }
+    .drive-tree { margin-top: 14px; padding: 14px 16px; background: var(--sky-sunken); border: 1px solid var(--line-mid); font: 500 12px/1.6 var(--font-mono); color: var(--text-secondary); }
+    .print-sheet { background: #FFFFFF; border: 1px solid #1B1426; padding: 24px 26px; display: flex; flex-direction: column; gap: 12px; color: #1B1426; box-shadow: var(--elev-md); }
+    .print-hdr { border-bottom: 2px solid #1B1426; padding-bottom: 10px; }
+  </style>
+</head>
+<body>
+<x-dc class="gr-stage board">
+  <header class="hdr">
+    <div>
+      <div class="gr-mono" style="font-size:11px; color:var(--gilt-text); letter-spacing:0.1em; margin-bottom:6px;">FASE 2 (CHK-2 MODELO SHEETS/DRIVE) + FASE 4 (CHK-5 @MEDIA PRINT EDITORIAL)</div>
+      <h1 style="margin:0; font:400 28px/1.15 var(--font-display);">Arquitectura de Datos Workspace &amp; Salida PDF Vectorial (24 Tokens Print)</h1>
+    </div>
+    <span class="gr-badge b-wip">chk-3 (google.script.url/history) diferido a despliegue Apps Script</span>
+  </header>
+
+  <div class="main-split">
+    <!-- IZQUIERDA: 4 HOJAS SHEETS + ARBOL DRIVE -->
+    <div style="display:flex; flex-direction:column;">
+      <div class="sheets-grid">
+        <section class="gr-card gr-reticle sheet-card">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong class="gr-mono" style="color:var(--crimson);">HOJA 1 · Sistemas</strong>
+            <span class="gr-badge b-ok">PK: sys_id</span>
+          </div>
+          <ul class="col-list">
+            <li><span>sys_id</span><span class="col-type">string (checkout-2)</span></li>
+            <li><span>code</span><span class="col-type">char[2] (CK)</span></li>
+            <li><span>dominio</span><span class="col-type">enum (Comercio…)</span></li>
+            <li><span>nombre · version</span><span class="col-type">string · semver</span></li>
+            <li><span>estado · owner</span><span class="col-type">ok|wip|old · str</span></li>
+            <li><span>salud_pct</span><span class="col-type">calc C4+Flu+API+ADR</span></li>
+          </ul>
+        </section>
+
+        <section class="gr-card gr-reticle sheet-card">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong class="gr-mono" style="color:var(--crimson);">HOJA 2 · Artefactos</strong>
+            <span class="gr-badge b-info">PK: doc_id</span>
+          </div>
+          <ul class="col-list">
+            <li><span>doc_id · sys_id</span><span class="col-type">uuid · FK Sistemas</span></li>
+            <li><span>tipo</span><span class="col-type">flujo|c4|api|adr|vid</span></li>
+            <li><span>titulo · version</span><span class="col-type">string · semver</span></li>
+            <li><span>vigencia</span><span class="col-type">vigente | obsoleto</span></li>
+            <li><span>drive_file_id</span><span class="col-type">Drive ID /preview</span></li>
+            <li><span>tags · updated_at</span><span class="col-type">csv · ISO (>90d)</span></li>
+          </ul>
+        </section>
+
+        <section class="gr-card gr-reticle sheet-card">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong class="gr-mono" style="color:var(--crystal);">HOJA 3 · Dependencias</strong>
+            <span class="gr-badge b-ok">Mapa 90°</span>
+          </div>
+          <ul class="col-list">
+            <li><span>from_sys_id</span><span class="col-type">FK (eje Carmesí)</span></li>
+            <li><span>to_sys_id</span><span class="col-type">FK (eje Cristal)</span></li>
+            <li><span>protocolo</span><span class="col-type">REST | Event | DB</span></li>
+            <li><span>contrato_ref</span><span class="col-type">POST /checkout/v2/...</span></li>
+          </ul>
+        </section>
+
+        <section class="gr-card gr-reticle sheet-card">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong class="gr-mono" style="color:var(--gilt-text);">HOJA 4 · Permisos</strong>
+            <span class="gr-badge b-wip">Server RBAC</span>
+          </div>
+          <ul class="col-list">
+            <li><span>email</span><span class="col-type">Session.getActiveUser()</span></li>
+            <li><span>rol</span><span class="col-type">publicador | lector</span></li>
+            <li><span>dominios_scope</span><span class="col-type">* | Comercio,Finanzas</span></li>
+            <li><span>activo</span><span class="col-type">boolean</span></li>
+          </ul>
+        </section>
+      </div>
+
+      <div class="drive-tree">
+        <div style="color:var(--gilt-text); font-weight:600; margin-bottom:6px;">TAXONOMÍA DE CARPETAS EN GOOGLE DRIVE (ARTEFACTOS PESADOS POR FILE ID)</div>
+        /GROMA-Arquitectura/<br>
+        ├── Comercio/Checkout-2.0/<br>
+        │ &nbsp;&nbsp;├── flujos/ &nbsp;&nbsp;→ checkout-2-flujo-e2e-v2.3.html (exportado con Dioptra Share)<br>
+        │ &nbsp;&nbsp;├── c4/ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;→ checkout-2-c4-contenedores-v2.3.svg<br>
+        │ &nbsp;&nbsp;├── openapi/ &nbsp;→ checkout-2-cobros-v2.3.yaml<br>
+        │ &nbsp;&nbsp;├── adrs/ &nbsp;&nbsp;&nbsp;&nbsp;→ ADR-021-idempotencia.md<br>
+        │ &nbsp;&nbsp;└── videos/ &nbsp;&nbsp;→ walkthrough-checkout-72s.mp4 (servido vía Drive /preview)<br>
+        └── Finanzas/Cuentas-y-Saldos/ …
+      </div>
+    </div>
+
+    <!-- DERECHA: VISTA PREVIA EDITORIAL @MEDIA PRINT -->
+    <section class="print-sheet">
+      <div style="font:600 10px/1 var(--font-mono); letter-spacing:0.1em; color:#594C6E;">VISTA PREVIA · @MEDIA PRINT (24 TOKENS · WINDOW.PRINT())</div>
+      <div class="print-hdr">
+        <div style="font:500 10px/1.2 var(--font-mono); color:#594C6E;">GROMA · CHECKOUT 2.0 (CK) · v2.3 · VIGENTE · 2026-11-27</div>
+        <div style="font:400 22px/1.2 var(--font-display); margin-top:4px; color:#1B1426;">ADR-021: Idempotencia en Cobros</div>
+      </div>
+      <p style="margin:0; font:400 12.5px/1.6 var(--font-sans); color:#342945;">
+        Al pulsar <strong>Imprimir PDF</strong>, <code>@media print</code> desbloquea <code>100dvh</code>, oculta sidebar, splitter, masthead, retícula <code>32×32px</code>, inspector y toast, forzando papel <code>#FFFFFF</code> y tinta <code>#1B1426</code>.
+      </p>
+      <div style="border-left:3px solid #9E1B24; background:#FCE9EB; padding:10px 12px; font-size:12px;">
+        <strong>Decisión arquitectónica:</strong> Clave determinista <code>Idempotency-Key</code> con TTL de 24h en Motor de Pagos.
+      </div>
+      <table style="width:100%; border-collapse:collapse; font-size:11.5px; margin-top:4px;">
+        <thead><tr style="border-bottom:1.5px solid #1B1426; text-align:left;"><th style="padding:5px 6px;">Campo</th><th style="padding:5px 6px;">Regla</th></tr></thead>
+        <tbody>
+          <tr style="border-bottom:1px solid #DDD;"><td style="padding:5px 6px;" class="gr-mono">sidebar / inspector</td><td style="padding:5px 6px;">display: none !important</td></tr>
+          <tr style="border-bottom:1px solid #DDD;"><td style="padding:5px 6px;" class="gr-mono">body::before grid</td><td style="padding:5px 6px;">display: none (papel limpio)</td></tr>
+          <tr><td style="padding:5px 6px;" class="gr-mono">print-color-adjust</td><td style="padding:5px 6px;">exact (badges y callouts)</td></tr>
+        </tbody>
+      </table>
+      <div style="margin-top:auto; padding-top:10px; border-top:1px solid #CCC; font:500 10px/1.3 var(--font-mono); color:#594C6E; display:flex; justify-content:space-between;">
+        <span>GROMA v1 · Portal de Arquitectura</span><span>Página 1 de 1 · Vector PDF</span>
+      </div>
+    </section>
+  </div>
+</x-dc>
+</body>
+</html>
