@@ -787,6 +787,101 @@ dx-report {
   border-radius: var(--rounded-sm);
   padding: 1px var(--spacing-2);
 }
+/* Ojo de actualización por bloque: el envoltorio ancla al <dx-edit-eye> en la esquina superior derecha. */
+.dx-block-wrap {
+  position: relative;
+  min-width: 0;
+}
+
+.dx-block-eye {
+  position: absolute;
+  /* Casi todo el ojo queda en el hueco entre bloques: no tapa encabezados ni acciones del bloque. */
+  top: calc(var(--spacing-6) * -1);
+  right: var(--spacing-4);
+  z-index: 3;
+}
+
+.dx-block-eye[hidden] {
+  display: none;
+}
+
+.dx-block-eye--leaving {
+  opacity: 0;
+  transition: opacity 0.35s var(--motion-easing-standard);
+}
+
+/* Sombreado suave del bloque modificado mientras no se ha visto; se apaga al marcarlo visto (5 s en pantalla). */
+.dx-block-wrap[data-fresh] > :first-child {
+  border-radius: var(--rounded-sm);
+  background-image: linear-gradient(90deg, var(--color-accent-soft), transparent 85%);
+  box-shadow: 0 0 0 1px var(--color-accent-ring), 0 0 18px -6px var(--color-accent-ring);
+  animation: dx-fresh-shade 3s var(--motion-easing-standard) infinite;
+}
+
+@keyframes dx-fresh-shade {
+  0%, 100% { box-shadow: 0 0 0 1px var(--color-accent-ring), 0 0 10px -6px var(--color-accent-ring); }
+  50% { box-shadow: 0 0 0 1px var(--color-accent-ring), 0 0 22px -4px var(--color-accent-ring); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dx-block-wrap[data-fresh] > :first-child { animation: none; }
+}
+
+@media print {
+  .dx-block-wrap[data-fresh] > :first-child { background-image: none; box-shadow: none; animation: none; }
+}
+
+.dx-block-wrap--flash {
+  border-radius: var(--rounded-sm);
+  animation: dx-block-flash var(--motion-duration-deliberate) var(--motion-easing-emphasized) 2;
+}
+
+@keyframes dx-block-flash {
+  0% { box-shadow: 0 0 0 0 var(--color-accent-ring); }
+  50% { box-shadow: 0 0 0 var(--spacing-2) var(--color-accent-ring); }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+
+.dx-update-nav-group {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-1);
+}
+
+.dx-update-nav {
+  font: inherit;
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-semibold);
+  color: var(--color-accent-fg);
+  background: var(--color-accent-soft);
+  border: var(--border-width) solid var(--color-accent-ring);
+  border-radius: var(--rounded-sm);
+  padding: 1px var(--spacing-2);
+  cursor: pointer;
+  transition: background-color var(--motion-duration-fast) var(--motion-easing-standard);
+}
+
+.dx-update-nav:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.dx-update-count {
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-soft);
+  margin-left: var(--spacing-1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dx-block-wrap--flash { animation: none; }
+}
+
+@media print {
+  dx-edit-eye,
+  .dx-update-nav-group { display: none !important; }
+}
 
 .dx-update-sep {
   color: var(--color-text-soft);
@@ -3011,10 +3106,44 @@ dx-sessions {
   color: var(--color-gold-text, var(--color-accent-fg));
 }
 
+/* Brillo del encabezado de sección colapsada con cambios sin ver (mismo lenguaje que la tarjeta sin leer).
+   <dx-collapsible-section> expone [part="summary"]; el bisel de piedra se conserva en cada fotograma. */
+@keyframes dx-unseen-summary-glow {
+  0%, 100% {
+    box-shadow: var(--bevel-stone),
+                inset 2px 0 0 var(--color-accent-fg),
+                0 0 0 1px var(--color-accent-ring),
+                0 0 14px -4px var(--color-accent-ring);
+  }
+  50% {
+    box-shadow: var(--bevel-stone),
+                inset 3px 0 0 var(--color-gold-text, var(--color-accent-fg)),
+                0 0 0 1px var(--color-accent-fg),
+                0 0 22px -2px var(--color-accent-ring);
+  }
+}
+
+dx-collapsible-section[data-unseen]::part(summary) {
+  background-image: linear-gradient(90deg, var(--color-accent-soft) 0%, transparent 92%);
+  border-color: var(--color-accent-ring);
+  animation: dx-unseen-summary-glow 2.8s var(--motion-easing-standard) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .dx-timeline-item[data-unread="true"] {
     animation: none;
     box-shadow: inset 3px 0 0 var(--color-accent-fg), 0 0 0 1px var(--color-accent-ring);
+  }
+  dx-collapsible-section[data-unseen]::part(summary) {
+    animation: none;
+    box-shadow: var(--bevel-stone), inset 3px 0 0 var(--color-accent-fg), 0 0 0 1px var(--color-accent-ring);
+  }
+}
+
+@media print {
+  dx-collapsible-section[data-unseen]::part(summary) {
+    animation: none;
+    background-image: none;
   }
 }
 

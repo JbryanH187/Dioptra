@@ -1103,8 +1103,31 @@ function attachRawBlockPath(res, path) {
   return Array.isArray(res) ? res.map(tagOne) : tagOne(res);
 }
 
+// Linaje de bloque (T1 backend): `bid`, `edits`, `editedRev`. Se conserva como propiedad no enumerable
+// `lineage` del bloque normalizado (no entra en `data`, así `blockKey` y los componentes no cambian).
+const LINEAGE_KEYS = new Set(['bid', 'edits', 'editedRev']);
+
+function attachLineage(res, rawBlock) {
+  if (!res || !rawBlock || typeof rawBlock !== 'object' || Array.isArray(rawBlock)) return res;
+  if (typeof rawBlock.bid !== 'string' || !rawBlock.bid) return res;
+  const edits = Number.isInteger(rawBlock.edits) ? rawBlock.edits : 0;
+  const editedRev = Number.isInteger(rawBlock.editedRev) ? rawBlock.editedRev : 0;
+  const tagOne = (obj) => {
+    if (obj && typeof obj === 'object' && !Object.prototype.hasOwnProperty.call(obj, 'lineage')) {
+      Object.defineProperty(obj, 'lineage', {
+        value: { bid: rawBlock.bid, edits, editedRev },
+        enumerable: false,
+        configurable: true
+      });
+    }
+    return obj;
+  };
+  return Array.isArray(res) ? res.map(tagOne) : tagOne(res);
+}
+
 export function normalizeBlock(rawBlock, path, depth, warnings) {
-  return attachRawBlockPath(normalizeBlockInner(rawBlock, path, depth, warnings), path);
+  const res = attachRawBlockPath(normalizeBlockInner(rawBlock, path, depth, warnings), path);
+  return attachLineage(res, rawBlock);
 }
 
 function normalizeBlockInner(rawBlock, path, depth, warnings) {
@@ -1119,7 +1142,7 @@ function normalizeBlockInner(rawBlock, path, depth, warnings) {
 
   const allowed = ALLOWED_BLOCK_KEYS[t];
   for (const k of Object.keys(rawBlock)) {
-    if (!allowed.has(k)) {
+    if (!allowed.has(k) && !LINEAGE_KEYS.has(k)) {
       warnings.push({ path: `${path}.${k}`, action: 'ignored', reason: `propiedad desconocida "${k}" ignorada` });
     }
   }

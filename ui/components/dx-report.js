@@ -14,6 +14,7 @@ import {
   svgEl
 } from './shared.js';
 import './dx-share-menu.js';
+import './dx-edit-eye.js';
 
 // Texto legible del sello de severidad máxima (claves = SEV_SET de shared.js).
 const SEAL_LABELS = Object.freeze({
@@ -78,26 +79,145 @@ function formatTimeHHMMSS(isoStr) {
 // Clave de contenido de un bloque normalizado: dos bloques con la misma clave son
 // visualmente idénticos y el nodo existente puede reutilizarse.
 function blockKey(blockSpec) {
+  // El linaje (bid/edits/editedRev) forma parte de la clave: un bloque reutilizado conserva su ojo.
+  const l = blockSpec.lineage;
+  const lin = l ? `|${l.bid}:${l.edits}:${l.editedRev}` : '';
   try {
-    return `${blockSpec.t}:${JSON.stringify(blockSpec.data)}`;
+    return `${blockSpec.t}:${JSON.stringify(blockSpec.data)}${lin}`;
   } catch {
     return `${blockSpec.t}:${Math.random()}`;
   }
 }
 
-export function instantiateBlockTree(blockSpec) {
+// ---------------------------------------------------------------------------
+// Ojo de actualización por bloque (S3/S4 de odd/tasks/ojo-actualizacion.md).
+// El servidor anota cada bloque con `lineage {bid, edits, editedRev}` (solo en revisión > 1).
+// Cada bloque con linaje se envuelve en `.dx-block-wrap` junto a un <dx-edit-eye>.
+// ---------------------------------------------------------------------------
+const EYE_SEEN_PREFIX = 'dx:edit-eye:seen:';
+const EYE_DWELL_MS = 5000;
+const memorySeen = new Map();
+const groupLineages = new WeakMap();
+
+// El bundle autónomo exportado (data-dx-mode="preview") no lleva ojos (S5).
+function eyesEnabled() {
+  return document.documentElement.dataset.dxMode !== 'preview';
+}
+
+function seenKey(reportId, bid) {
+  return `${EYE_SEEN_PREFIX}${reportId}:${bid}`;
+}
+
+function readSeenRev(reportId, bid) {
+  const key = seenKey(reportId, bid);
+  let stored = 0;
+  try {
+    const n = Number.parseInt(window.localStorage.getItem(key) ?? '', 10);
+    if (Number.isFinite(n)) stored = n;
+  } catch { /* sin localStorage: solo memoria de sesión */ }
+  return Math.max(stored, memorySeen.get(key) || 0);
+}
+
+function writeSeenRev(reportId, bid, rev) {
+  const key = seenKey(reportId, bid);
+  const next = Math.max(Number(rev) || 0, memorySeen.get(key) || 0);
+  memorySeen.set(key, next);
+  try { window.localStorage.setItem(key, String(next)); } catch { /* solo memoria */ }
+}
+
+function ownLineage(spec) {
+  const l = spec?.lineage;
+  return l && l.bid && l.edits >= 1 && l.editedRev > 0 ? l : null;
+}
+
+function descendantLineages(spec, out = []) {
+  const kids = spec?.data?.blocks;
+  if (spec?.t !== 'section' || !Array.isArray(kids)) return out;
+  for (const child of kids) {
+    const l = ownLineage(child);
+    if (l) out.push(l);
+    descendantLineages(child, out);
+  }
+  return out;
+}
+
+export function unwrapBlockEl(node) {
+  return node?.classList?.contains('dx-block-wrap') ? node.firstElementChild : node;
+}
+
+function refreshGroupEye(wrap, ctx) {
+  const lineages = groupLineages.get(wrap);
+  if (!lineages) return;
+  const section = wrap.firstElementChild;
+  const fresh = lineages.filter((l) => l.editedRev > ctx.seenRev(l.bid));
+  const open = section?.hasAttribute?.('open');
+  // Brillo del encabezado: sección colapsada con hijos sin ver (se apaga al abrir o al quedar todo visto).
+  section?.toggleAttribute?.('data-unseen', fresh.length > 0 && !open);
+  const eye = wrap.querySelector(':scope > dx-edit-eye[data-kind="group"]');
+  if (!eye) return;
+  eye.hidden = fresh.length === 0 || Boolean(open);
+  if (fresh.length === 0) return;
+  eye.setAttribute('edits', String(fresh.reduce((sum, l) => sum + l.edits, 0)));
+  eye.setAttribute('rev', String(Math.max(...fresh.map((l) => l.editedRev))));
+  eye.setAttribute('state', 'fresh');
+  const label = `Contiene ${fresh.length} ${fresh.length === 1 ? 'bloque' : 'bloques'} con cambios sin ver`;
+  const action = `${label}. Activar para marcarlos como vistos`;
+  eye.setAttribute('aria-label', action);
+  eye.setAttribute('title', action);
+}
+
+function wrapWithEye(element, blockSpec, ctx) {
+  const own = ownLineage(blockSpec);
+  const below = blockSpec.t === 'section' ? descendantLineages(blockSpec) : [];
+  if (!own && below.length === 0) return element;
+
+  const wrap = document.createElement('div');
+  wrap.className = 'dx-block-wrap';
+  const eye = document.createElement('dx-edit-eye');
+  eye.className = 'dx-block-eye';
+  if (own) {
+    // El ojo propio es interactivo (clic = visto); el de grupo también (clic = marcar todos sus hijos).
+    eye.setAttribute('interactive', '');
+    wrap.dataset.bid = own.bid;
+    eye.dataset.kind = 'own';
+    eye.setAttribute('edits', String(own.edits));
+    eye.setAttribute('rev', String(own.editedRev));
+    if (ctx.note) eye.setAttribute('note', ctx.note);
+    const isFresh = own.editedRev > ctx.seenRev(own.bid);
+    eye.setAttribute('state', isFresh ? 'fresh' : 'seen');
+    // Ya visto: el ojo no se queda como ruido; el sombreado del texto solo vive mientras esté sin ver.
+    eye.hidden = !isFresh;
+    wrap.toggleAttribute('data-fresh', isFresh);
+  } else {
+    eye.dataset.kind = 'group';
+    eye.setAttribute('interactive', '');
+    eye.setAttribute('actionable', '');
+    eye.setAttribute('edits', '1');
+  }
+  // También las secciones con ojo propio registran sus descendientes (solo para el brillo del encabezado).
+  if (below.length > 0) groupLineages.set(wrap, below);
+  wrap.append(element, eye);
+  if (below.length > 0) refreshGroupEye(wrap, ctx);
+  return wrap;
+}
+
+/**
+ * Crea el nodo de un bloque (y sus hijos si es sección). Con `eyeCtx` devuelve, cuando el bloque o
+ * algún descendiente tiene linaje, un `.dx-block-wrap` que contiene el bloque y su <dx-edit-eye>.
+ */
+export function instantiateBlockTree(blockSpec, eyeCtx = null) {
   const tagName = TAG_BY_BLOCK_TYPE[blockSpec.t];
   if (!tagName) return null;
 
   const element = document.createElement(tagName);
   if (blockSpec.t === 'section' && Array.isArray(blockSpec.data?.blocks)) {
     for (const childSpec of blockSpec.data.blocks) {
-      const childEl = instantiateBlockTree(childSpec);
+      const childEl = instantiateBlockTree(childSpec, eyeCtx);
       if (childEl) element.appendChild(childEl);
     }
   }
   element.data = blockSpec.data;
-  return element;
+  return eyeCtx ? wrapWithEye(element, blockSpec, eyeCtx) : element;
 }
 
 function applyBlockShareContext(element, blockSpec, reportMeta, fallbackIndex, parentTitle = '') {
@@ -121,7 +241,8 @@ function applyBlockShareContext(element, blockSpec, reportMeta, fallbackIndex, p
   }
 
   if (blockSpec.t === 'section' && Array.isArray(blockSpec.data?.blocks)) {
-    const childElements = Array.from(element.children);
+    // Los hijos con ojo viven dentro de un `.dx-block-wrap`: se desenvuelven para conservar los índices.
+    const childElements = Array.from(element.children).map(unwrapBlockEl);
     blockSpec.data.blocks.forEach((childSpec, idx) => {
       const childEl = childElements[idx];
       if (childEl) {
@@ -257,6 +378,201 @@ export class DxReport extends HTMLElement {
         sec.restoreAfterPrint?.();
       }
     }
+  }
+
+  // ----- Ojos de actualización por bloque -----
+  _disconnectEyeObserver() {
+    this._eyeObserver?.disconnect();
+    this._eyeObserver = null;
+    for (const t of this._eyeTimers?.values() || []) clearTimeout(t);
+    this._eyeTimers = new Map();
+  }
+
+  disconnectedCallback() {
+    this._disconnectEyeObserver();
+  }
+
+  _ownEyes() {
+    return Array.from(this.querySelectorAll('dx-edit-eye[data-kind="own"]'));
+  }
+
+  _freshEyes() {
+    return this._ownEyes().filter((e) => e.getAttribute('state') === 'fresh');
+  }
+
+  // Pasa el ojo a `seen`. `markSeen()` emite `dx-edit-eye-seen` y el listener de `_setupEyes`
+  // llama a `_persistEyeSeen`; así el clic directo y el temporizador comparten una sola ruta.
+  _markEyeSeen(eye) {
+    if (!eye || eye.getAttribute('state') === 'seen') return;
+    if (typeof eye.markSeen !== 'function') customElements.upgrade?.(eye);
+    if (typeof eye.markSeen === 'function') {
+      eye.markSeen();
+      return;
+    }
+    // Respaldo si el custom element aún no está definido: marcar y persistir directamente.
+    eye.setAttribute('state', 'seen');
+    this._persistEyeSeen(eye);
+  }
+
+  _persistEyeSeen(eye) {
+    const bid = eye.closest('.dx-block-wrap')?.dataset.bid;
+    const rev = Number(eye.getAttribute('rev')) || 0;
+    if (bid) writeSeenRev(this._eyeReportId, bid, rev);
+    this._refreshEyeUi();
+  }
+
+  // Clic en el ojo de grupo: marca como vistos todos los linajes fresh de sus descendientes.
+  _markGroupSeen(groupEye) {
+    const wrap = groupEye.closest('.dx-block-wrap');
+    const lineages = wrap ? groupLineages.get(wrap) : null;
+    const ctx = this._eyeCtx;
+    if (!lineages || !ctx) return;
+    const bids = new Set();
+    for (const l of lineages) {
+      bids.add(l.bid);
+      if (l.editedRev > ctx.seenRev(l.bid)) writeSeenRev(this._eyeReportId, l.bid, l.editedRev);
+    }
+    for (const eye of wrap.querySelectorAll('dx-edit-eye[data-kind="own"]')) {
+      const bid = eye.closest('.dx-block-wrap')?.dataset.bid;
+      if (bid && bids.has(bid) && eye.getAttribute('state') !== 'seen') eye.setAttribute('state', 'seen');
+    }
+    this._refreshEyeUi();
+  }
+
+  _refreshEyeUi() {
+    const ctx = this._eyeCtx;
+    if (!ctx) return;
+    for (const wrap of this.querySelectorAll('.dx-block-wrap')) {
+      if (groupLineages.has(wrap)) refreshGroupEye(wrap, ctx);
+    }
+    for (const e of this._ownEyes()) {
+      const isFresh = e.getAttribute('state') === 'fresh';
+      const w = e.closest('.dx-block-wrap');
+      w?.toggleAttribute('data-fresh', isFresh);
+      if (!isFresh && !e.hidden) {
+        // Tras marcar como visto, el ojo se desvanece y luego sale del flujo.
+        e.classList.add('dx-block-eye--leaving');
+        setTimeout(() => { e.hidden = true; e.classList.remove('dx-block-eye--leaving'); }, 400);
+      }
+    }
+    const fresh = this._freshEyes().length;
+    if (this._eyeCountEl) {
+      this._eyeCountEl.textContent = fresh > 0
+        ? `${fresh} ${fresh === 1 ? 'cambio sin ver' : 'cambios sin ver'}`
+        : 'Todo visto';
+    }
+    for (const b of this._eyeNavButtons || []) b.disabled = fresh === 0;
+    if (this._eyeLive && this._eyeLastAnnounced !== fresh) {
+      this._eyeLastAnnounced = fresh;
+      this._eyeLive.textContent = fresh > 0 ? `${fresh} ${fresh === 1 ? 'cambio sin ver' : 'cambios sin ver'}` : '';
+    }
+  }
+
+  _openAncestors(node) {
+    let cur = node.parentElement;
+    while (cur && cur !== this) {
+      if (cur.tagName === 'DX-COLLAPSIBLE-SECTION' && !cur.hasAttribute('open')) cur.setAttribute('open', '');
+      cur = cur.parentElement;
+    }
+  }
+
+  _gotoFresh(direction) {
+    const fresh = this._freshEyes();
+    if (fresh.length === 0) return;
+    const scroller = this;
+    const mid = scroller.getBoundingClientRect().top + scroller.clientHeight / 2;
+    let idx;
+    if (direction === 0) {
+      idx = 0;
+    } else {
+      const positions = fresh.map((e) => e.getBoundingClientRect().top);
+      idx = direction > 0 ? positions.findIndex((p) => p > mid + 8) : positions.length - 1 - [...positions].reverse().findIndex((p) => p < mid - 8);
+      if (direction > 0 && idx < 0) idx = 0;
+      if (direction < 0 && (idx >= positions.length || idx < 0)) idx = positions.length - 1;
+    }
+    const eye = fresh[idx];
+    const wrap = eye.closest('.dx-block-wrap');
+    if (!wrap) return;
+    this._openAncestors(wrap);
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    requestAnimationFrame(() => {
+      wrap.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' });
+      wrap.classList.remove('dx-block-wrap--flash');
+      void wrap.offsetWidth;
+      if (!reduced) {
+        wrap.classList.add('dx-block-wrap--flash');
+        wrap.addEventListener('animationend', () => wrap.classList.remove('dx-block-wrap--flash'), { once: true });
+      }
+    });
+  }
+
+  _setupEyes(body) {
+    this._eyeNavButtons = [];
+    this._eyeCountEl = null;
+    this._eyeLive = null;
+    this._eyeLastAnnounced = undefined;
+    const eyes = this._ownEyes();
+    const bar = body.querySelector('.dx-update-bar');
+    if (!this._eyeCtx || (eyes.length === 0 && body.querySelectorAll('dx-edit-eye').length === 0)) return;
+
+    if (bar) {
+      const mkBtn = (text, label, dir, cls) => {
+        const b = el('button', { type: 'button', className: `dx-update-nav ${cls}`, 'aria-label': label, title: label }, text);
+        b.addEventListener('click', () => this._gotoFresh(dir));
+        this._eyeNavButtons.push(b);
+        return b;
+      };
+      this._eyeCountEl = el('span', { className: 'dx-update-count' }, '');
+      this._eyeLive = el('span', { className: 'sr-only', 'aria-live': 'polite' }, '');
+      bar.append(
+        el('span', { className: 'dx-update-sep', 'aria-hidden': 'true' }, '·'),
+        el(
+          'div',
+          { className: 'dx-update-nav-group', role: 'group', 'aria-label': 'Cambios de esta revisión' },
+          mkBtn('‹', 'Cambio anterior', -1, 'dx-update-nav-prev'),
+          mkBtn('Ir a lo nuevo', 'Ir al primer cambio sin ver', 0, 'dx-update-nav-main'),
+          mkBtn('›', 'Cambio siguiente', 1, 'dx-update-nav-next'),
+          this._eyeCountEl
+        ),
+        this._eyeLive
+      );
+    }
+
+    // Clic en el ojo = visto. Visible >=50% durante 1200 ms = visto.
+    body.addEventListener('dx-edit-eye-seen', (ev) => {
+      const t = ev.target;
+      if (t?.dataset?.kind === 'own') this._persistEyeSeen(t);
+      else if (t?.dataset?.kind === 'group') this._markGroupSeen(t);
+      else this._refreshEyeUi();
+    });
+    // El ojo agregado de una sección se oculta al abrirla y reaparece al cerrarla.
+    body.addEventListener('dx-toggle', () => this._refreshEyeUi());
+    if (typeof IntersectionObserver === 'function') {
+      this._eyeObserver = new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+          const wrap = entry.target;
+          const eye = wrap.querySelector(':scope > dx-edit-eye[data-kind="own"]');
+          if (!eye) continue;
+          const timers = this._eyeTimers;
+          if (entry.isIntersecting && entry.intersectionRatio >= 0.5) {
+            if (!timers.has(wrap) && eye.getAttribute('state') === 'fresh') {
+              timers.set(wrap, setTimeout(() => {
+                timers.delete(wrap);
+                this._markEyeSeen(eye);
+              }, EYE_DWELL_MS));
+            }
+          } else if (timers.has(wrap)) {
+            clearTimeout(timers.get(wrap));
+            timers.delete(wrap);
+          }
+        }
+      }, { root: null, threshold: [0, 0.5, 1] });
+      for (const eye of eyes) {
+        const wrap = eye.closest('.dx-block-wrap');
+        if (wrap && eye.getAttribute('state') === 'fresh') this._eyeObserver.observe(wrap);
+      }
+    }
+    this._refreshEyeUi();
   }
 
   render() {
@@ -445,21 +761,28 @@ export class DxReport extends HTMLElement {
       onIsolatedPrint: (targetEl) => this._printIsolatedElement(targetEl)
     };
     const sameReport = prevId !== undefined && prevId === report.id;
+    this._disconnectEyeObserver();
+    const reportId = report.id || '';
+    const eyeCtx = eyesEnabled() && Number(report.revision) > 1
+      ? { note: report.lastChange || '', seenRev: (bid) => readSeenRev(reportId, bid) }
+      : null;
     report.blocks.forEach((blockSpec, idx) => {
       const key = blockKey(blockSpec);
       const pool = sameReport ? reusable.get(key) : null;
-      const node = pool && pool.length ? pool.shift() : instantiateBlockTree(blockSpec);
+      const node = pool && pool.length ? pool.shift() : instantiateBlockTree(blockSpec, eyeCtx);
       if (node) {
-        applyBlockShareContext(node, blockSpec, shareMeta, idx);
+        applyBlockShareContext(unwrapBlockEl(node), blockSpec, shareMeta, idx);
         body.appendChild(node);
         this._renderedBlocks.push({ key, node });
       }
     });
+    this._eyeReportId = reportId;
+    this._eyeCtx = eyeCtx;
 
     // Índice del reporte: con 3+ secciones de primer nivel, una fila de enlaces
     // que abre la sección elegida y la lleva a la vista.
     const sections = this._renderedBlocks
-      .map(({ node }) => node)
+      .map(({ node }) => unwrapBlockEl(node))
       .filter((n) => n.tagName === 'DX-COLLAPSIBLE-SECTION' && n.data?.title);
     if (sections.length >= 3) {
       const toc = el('nav', { className: 'dx-report-toc', 'aria-label': 'Índice del reporte' });
@@ -482,6 +805,8 @@ export class DxReport extends HTMLElement {
 
     this.appendChild(header);
     this.appendChild(body);
+    // Los ojos se enlazan con el cuerpo ya conectado (el contador y el observador leen el DOM vivo).
+    this._setupEyes(body);
     this._renderedId = report.id;
     if (sameReport) {
       // Dos pasadas: inmediata y tras el layout (los SVG de diagramas cambian el alto).
