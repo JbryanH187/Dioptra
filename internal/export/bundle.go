@@ -49,6 +49,7 @@ var standaloneComponentOrder = []string{
 	"dx-evidence.js",
 	"canvas-annotator.js",
 	"dx-share-menu.js",
+	"dx-edit-eye.js",
 	"dx-design-canvas.js",
 	"dx-sessions.js",
 	"dx-timeline.js",

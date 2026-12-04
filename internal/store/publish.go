@@ -636,6 +636,17 @@ func (s *Store) publishLocked(ctx context.Context, p PublishParams, pre *layoutP
 	}
 	env.Warnings = warnings
 
+	// Linaje por bloque (ojo de actualización). Se calcula DESPUÉS de la idempotencia
+	// (contentHash no depende de él). Se lee el envelope previo del propio `existing`
+	// (ya cargado bajo s.mu; evita GetEnvelope/relock). Si no carga, NO se añade linaje:
+	// tratarlo como vacío marcaría todos los bloques como nuevos (falsos brillos).
+	if action == "updated" && existing != nil {
+		var prevEnv contract.Envelope
+		if err := json.Unmarshal([]byte(existing.EnvelopeJSON), &prevEnv); err == nil && prevEnv.Report.Title != "" {
+			contract.ApplyBlockLineage(prevEnv.Report.Blocks, env.Report.Blocks, revision)
+		}
+	}
+
 	res, err := s.persistEnvelopeLocked(ctx, docID, slug, relSlash, mdContent, env, warnings, modeUsed, persistMeta{
 		Tool:           tool,
 		Model:          model,
